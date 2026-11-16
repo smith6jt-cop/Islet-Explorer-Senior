@@ -67,6 +67,40 @@ ie_release_csv_header <- function(card, ...) {
   )
 }
 
+# Figure colours for each page theme (www/pubapp-theme.css). A figure is built once in the
+# light inks (IE_INK, IE_RULE, IE_MUTED) and re-inked here, so no card carries theme logic.
+IE_PLOT_THEMES <- list(
+  dark  = list(ink = "#cccccc", strong = "#e8e8e8", rule = "#5a5a5a", grid = "#2b2b2b", muted = "#9d9d9d"),
+  light = list(ink = "#333333", strong = "#111111", rule = "#c9c5c2", grid = "#e6e6e6", muted = "#595959")
+)
+
+#' Draw a plotly figure in the page theme: transparent ground, themed text, axes and inks.
+ie_plot_theme <- function(p, theme = "dark") {
+  colours <- IE_PLOT_THEMES[[theme]] %||% IE_PLOT_THEMES$dark
+  p <- plotly::plotly_build(p)
+  swap <- c(stats::setNames(colours$strong, IE_INK), stats::setNames(colours$rule, IE_RULE),
+            stats::setNames(colours$muted, IE_MUTED))
+  reink <- function(x) {
+    if (is.list(x)) return(lapply(x, reink))
+    if (is.character(x)) { hit <- x %in% names(swap); x[hit] <- unname(swap[x[hit]]) }
+    x
+  }
+  p$x$data <- reink(p$x$data)
+  p$x$layout <- reink(p$x$layout)
+  layout <- p$x$layout
+  layout$paper_bgcolor <- "rgba(0,0,0,0)"
+  layout$plot_bgcolor <- "rgba(0,0,0,0)"
+  layout$font$color <- colours$ink
+  for (name in grep("^[xy]axis[0-9]*$", names(layout), value = TRUE)) {
+    layout[[name]]$gridcolor <- colours$grid
+    layout[[name]]$zerolinecolor <- colours$rule
+    layout[[name]]$linecolor <- colours$rule
+    layout[[name]]$tickcolor <- colours$rule
+  }
+  p$x$layout <- layout
+  p
+}
+
 #' Stamp a plotly figure with its release, bottom right, so a saved image carries it.
 #' `below` is how far under the plot area the line sits, in pixels; the figure's bottom
 #' margin must leave room for it.

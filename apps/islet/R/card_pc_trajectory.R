@@ -160,7 +160,7 @@ card_pc_trajectory_ui <- function(ns, card) {
 card_pc_trajectory_server <- function(input, output, session, card, ctx) {
   graph <- .pc_trajectory_selected(input, ctx)
   output$pc_trajectory_state <- renderUI(.pc_trajectory_state(graph()))
-  output$pc_trajectory_plot <- renderPlotly(pc_trajectory_figure(graph(), card$release))
+  output$pc_trajectory_plot <- renderPlotly(ie_plot_theme(pc_trajectory_figure(graph(), card$release), ctx$theme()))
   output$pc_trajectory_csv <- downloadHandler(
     filename = function() "trajectory_graph_one_donor.csv",
     content = function(file) {
@@ -193,7 +193,7 @@ card_pc_ordering_server <- function(input, output, session, card, ctx) {
     g <- graph()
     donors <- ie_release_table("pc_donors")
     status <- as.character(domain_status_level(donors$disease[match(g$donor, donors$donor)]))
-    pc_ordering_figure(g, unname(ctx$status_colors()[status]), card$release)
+    ie_plot_theme(pc_ordering_figure(g, unname(ctx$status_colors()[status]), card$release), ctx$theme())
   })
   output$pc_ordering_csv <- downloadHandler(
     filename = function() "trajectory_ordering_one_donor.csv",

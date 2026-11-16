@@ -46,7 +46,7 @@ grouping:
   display_label: Donor status
   levels: [ND, Aab+, T1D]
   ordered: true
-  default_palette: Okabe-Ito
+  default_palette: "Paul Tol (default)"
   palettes:
     "Paul Tol (default)": {ND: "#4477AA", Aab+: "#CC6633", T1D: "#228833"}
     Bright: {ND: "#3366CC", Aab+: "#FF6600", T1D: "#109618"}

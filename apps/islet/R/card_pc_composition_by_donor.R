@@ -178,7 +178,7 @@ card_pc_composition_by_donor_server <- function(input, output, session, card, ct
   output$pc_composition_by_donor_plot <- renderPlotly({
     all_rows <- table()
     ids <- if (nrow(all_rows)) pc_composition_donor_order(all_rows, order()) else character(0)
-    pc_composition_by_donor_figure(shown(), ids, ctx$status_colors(), region_label(), card$release)
+    ie_plot_theme(pc_composition_by_donor_figure(shown(), ids, ctx$status_colors(), region_label(), card$release), ctx$theme())
   })
 
   output$pc_composition_by_donor_csv <- downloadHandler(

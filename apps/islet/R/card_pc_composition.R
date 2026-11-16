@@ -146,7 +146,7 @@ card_pc_composition_server <- function(input, output, session, card, ctx) {
   })
 
   output$pc_composition_plot <- renderPlotly({
-    pc_composition_figure(rows(), entry(), ctx$status_colors(), card$release)
+    ie_plot_theme(pc_composition_figure(rows(), entry(), ctx$status_colors(), card$release), ctx$theme())
   })
 
   output$pc_composition_csv <- downloadHandler(

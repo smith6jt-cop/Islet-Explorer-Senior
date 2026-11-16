@@ -86,6 +86,22 @@ or `rollback-release.sh --instance islet-explorer-dev`: both would write a new
 `islet-explorer-dev.container` beside the held one and re-point the links. Ask for the
 address back first.
 
+## Read from the VM, 2026-11-16 22:22 UTC (read-only inspection; nothing was changed)
+
+- Both CODEX units were active and healthy on release `split-macrophage-gal3-20261116-9591704a`
+  (dev activated 17:00:30Z, production 17:03:00Z), both on the registered image.
+- **The dev container was using 4,082,352,128 bytes of its 4,294,967,296-byte cap (95 %)**
+  five hours after activation (`systemctl --user show islet-explorer-dev.service -p
+  MemoryCurrent`). Production was at 3,358,576,640 of 9,663,676,416. The VM runs cgroups v2
+  with the memory controller, so the cap is enforced; see the DuckDB measurement below.
+- Free space: 27 GiB of 932 on the data disk, 2.0 GiB of 40 on the local disk; five app images
+  are stored (24.5 GB, 19.9 GB reclaimable).
+- The dev unit file is `/pubapps/maigan/.config/containers/systemd/islet-explorer-dev.container`
+  (sha256 `d36b7dd2…e711`), publishing `10.13.41.21:3839`; the three dev image links point to
+  `releases/pubapps-2026-11-dev-duckdb-v1/data/images`; `dev/html/index.html` is a regular file.
+  These are the three things Senior would snapshot and restore.
+- No Senior folder, unit or state file exists on the VM.
+
 ## Two measurements to pass on
 
 **1. CODEX passes its DuckDB limits in a form that leaves 64 threads and 402.5 GiB**

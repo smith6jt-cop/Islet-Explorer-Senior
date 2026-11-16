@@ -100,7 +100,7 @@ card_pc_islet_immune_density_server <- function(input, output, session, card, ct
   })
 
   output$pc_islet_immune_density_plot <- renderPlotly({
-    pc_islet_density_figure(islets(), by_donor(), ctx$status_colors(), card$release)
+    ie_plot_theme(pc_islet_density_figure(islets(), by_donor(), ctx$status_colors(), card$release), ctx$theme())
   })
 
   output$pc_islet_immune_density_csv <- downloadHandler(

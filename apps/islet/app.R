@@ -33,7 +33,11 @@ ui <- bslib::page_fillable(
     tags$link(rel = "stylesheet", href = "fonts/archivo.css"),
     tags$link(rel = "stylesheet", href = "styles.css"),
     tags$link(rel = "stylesheet", href = "modernist-shiny.css"),
-    tags$link(rel = "stylesheet", href = "release.css")
+    tags$link(rel = "stylesheet", href = "release.css"),
+    # The PubApps Islet Explorer's colours, dark by default (www/pubapp-theme.css). The script
+    # is a file, not inline, and is not deferred: it sets the theme before the first paint.
+    tags$link(rel = "stylesheet", href = "pubapp-theme.css"),
+    tags$script(src = "theme.js")
   ),
   tags$a(class = "skip-link", href = "#main-content", "Skip to main content"),
 
@@ -46,8 +50,11 @@ ui <- bslib::page_fillable(
         rail_help_link("help_about", "About this data", "Releases · status · words used"),
         rail_help_link("help_tips", "This tab", "Its cards and how to read them")
       ),
-      footer = rail_palette_select("rail_donor_palette", "Donor status colours",
-                                   names(DONOR_PALETTES), domain_group_default_palette())
+      footer = tagList(
+        rail_palette_select("rail_donor_palette", "Donor status colours",
+                            names(DONOR_PALETTES), domain_group_default_palette()),
+        tags$button(id = "theme_toggle", type = "button", class = "ie-theme-toggle", "Light theme")
+      )
     ),
     div(
       class = "ie-main",
@@ -108,7 +115,12 @@ server <- function(input, output, session) {
     get_donor_color_palette(name)
   })
   # `shared`: selections more than one card reads (the donor of the Trajectory tab).
-  ctx <- list(status_colors = status_colors, active_tab = active_tab, shared = reactiveValues())
+  theme <- reactive({
+    value <- input$app_theme
+    if (islet_valid_scalar_choice(value, names(IE_PLOT_THEMES), "card_choice_invalid")) value else "dark"
+  })
+  ctx <- list(status_colors = status_colors, active_tab = active_tab, theme = theme,
+              shared = reactiveValues())
 
   for (tab in IE_TAB_LIST) {
     if (identical(tab$key, "Viewer")) next

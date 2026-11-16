@@ -1,0 +1,153 @@
+/* The colour scheme of the Islet Explorer on the PubApps site (CODEX app,
+   www/islet-theme.css): dark by default, modelled on VS Code "Dark Modern", with a light
+   theme one button away. Only colours are set here. The layout, type and spacing stay the
+   Modernist sheets'; this file is linked after them and re-points their colour tokens.
+   The theme is the `data-theme` attribute on <html>, set by www/theme.js. */
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #1f1f1f;
+  --color-surface: #181818;
+  --color-text: #cccccc;
+  --color-accent: #4daafc;
+  --color-accent-2: #0078d4;
+  --color-divider: rgba(204, 204, 204, 0.30);
+  --color-neutral-100: #181818;
+  --color-neutral-200: #2a2d2e;
+  --color-neutral-300: #3c3c3c;
+  --color-neutral-400: #5a5a5a;
+  --color-neutral-500: #8f8f8f;
+  --color-neutral-600: #9d9d9d;
+  --color-neutral-700: #b8b8b8;
+  --color-neutral-800: #cccccc;
+  --color-neutral-900: #e8e8e8;
+  --color-accent-100: #1b2a3a;
+  --color-accent-200: #203a55;
+  --color-accent-300: #264f78;
+  --color-accent-400: #026ec1;
+  --color-accent-500: #0078d4;
+  --color-accent-600: #4daafc;
+  --color-accent-700: #9cdcfe;
+  --color-accent-800: #c5e8ff;
+  --color-accent-900: #e8f4fd;
+  --color-accent-2-100: #1b2a3a;
+  --color-accent-2-200: #203a55;
+  --color-accent-2-300: #264f78;
+  --color-accent-2-400: #4daafc;
+  --color-accent-2-500: #0078d4;
+  --color-accent-2-600: #4daafc;
+  --color-accent-2-700: #9cdcfe;
+  --color-accent-2-800: #c5e8ff;
+  --color-accent-2-900: #e8f4fd;
+  --color-ink-04: rgba(204, 204, 204, 0.04);
+  --color-ink-07: rgba(204, 204, 204, 0.07);
+  --color-ink-14: rgba(204, 204, 204, 0.14);
+  --color-ink-45: rgba(204, 204, 204, 0.45);
+  --color-ink-50: rgba(204, 204, 204, 0.50);
+  --color-ink-55: rgba(204, 204, 204, 0.55);
+  --color-ink-60: rgba(204, 204, 204, 0.60);
+  --color-ink-70: rgba(204, 204, 204, 0.70);
+  --color-accent-a10: rgba(0, 120, 212, 0.10);
+  --color-accent-a18: rgba(0, 120, 212, 0.18);
+  --color-accent-a30: rgba(0, 120, 212, 0.30);
+  --color-scrim: rgba(0, 0, 0, 0.60);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 3px 10px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --rail-bg: #181818;
+  --rail-fg: #e8e8e8;
+  --rail-muted: #9d9d9d;
+  --rail-label: #9d9d9d;
+  --rail-active: #4daafc;
+  --ie-page: #181818;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #ffffff;
+  --color-surface: #f8f9fa;
+  --color-text: #333333;
+  --color-accent: #2c5aa0;
+  --color-accent-2: #1f4e79;
+  --color-divider: rgba(44, 90, 160, 0.30);
+  --color-neutral-100: #f8fafc;
+  --color-neutral-200: #e3f2fd;
+  --color-neutral-300: #b3d9ff;
+  --color-neutral-400: #9fb6cc;
+  --color-neutral-500: #6b6b6b;
+  --color-neutral-600: #595959;
+  --color-neutral-700: #444444;
+  --color-neutral-800: #333333;
+  --color-neutral-900: #111111;
+  --color-accent-100: #e8f4fd;
+  --color-accent-200: #e3f2fd;
+  --color-accent-300: #b8daff;
+  --color-accent-400: #6f9bd6;
+  --color-accent-500: #2c5aa0;
+  --color-accent-600: #2c5aa0;
+  --color-accent-700: #1e3a72;
+  --color-accent-800: #173060;
+  --color-accent-900: #004085;
+  --color-accent-2-100: #e8f4fd;
+  --color-accent-2-200: #e3f2fd;
+  --color-accent-2-300: #b8daff;
+  --color-accent-2-400: #b3d9ff;
+  --color-accent-2-500: #1f4e79;
+  --color-accent-2-600: #1f4e79;
+  --color-accent-2-700: #1e3a72;
+  --color-accent-2-800: #173060;
+  --color-accent-2-900: #004085;
+  --color-ink-04: rgba(51, 51, 51, 0.04);
+  --color-ink-07: rgba(51, 51, 51, 0.07);
+  --color-ink-14: rgba(51, 51, 51, 0.14);
+  --color-ink-45: rgba(51, 51, 51, 0.45);
+  --color-ink-50: rgba(51, 51, 51, 0.50);
+  --color-ink-55: rgba(51, 51, 51, 0.55);
+  --color-ink-60: rgba(51, 51, 51, 0.60);
+  --color-ink-70: rgba(51, 51, 51, 0.70);
+  --color-accent-a10: rgba(44, 90, 160, 0.10);
+  --color-accent-a18: rgba(44, 90, 160, 0.18);
+  --color-accent-a30: rgba(44, 90, 160, 0.30);
+  --color-scrim: rgba(17, 17, 17, 0.45);
+  --shadow-sm: 0 1px 2px rgba(44, 90, 160, 0.08);
+  --shadow-md: 0 3px 10px rgba(44, 90, 160, 0.10);
+  --shadow-lg: 0 12px 32px rgba(44, 90, 160, 0.16);
+  --rail-bg: #1e3a72;
+  --rail-fg: #ffffff;
+  --rail-muted: #c9d8ee;
+  --rail-label: #c9d8ee;
+  --rail-active: #b3d9ff;
+  --ie-page: #f8f9fa;
+}
+
+html[data-theme] body, html[data-theme] .ie-main, html[data-theme] .ie-body, html[data-theme] .ie-panels {
+  background: var(--ie-page); color: var(--color-text);
+}
+html[data-theme] .ie-card { background: var(--color-bg); border-color: var(--color-neutral-300); color: var(--color-text); }
+html[data-theme] .ie-card-title, html[data-theme] h1, html[data-theme] h2, html[data-theme] h3, html[data-theme] h4 { color: var(--color-neutral-900); }
+html[data-theme="light"] .ie-card-title, html[data-theme="light"] h4 { color: #2c5aa0; }
+html[data-theme] .ie-release-line { background: var(--color-accent-100); border-left-color: var(--color-accent); color: var(--color-text); }
+html[data-theme] .ie-release-note { color: var(--color-neutral-700); }
+html[data-theme] .ie-release-status-provisional, html[data-theme] .ie-release-status-candidate,
+html[data-theme] .ie-release-chip { color: var(--color-accent); }
+html[data-theme] .form-control, html[data-theme] .form-select, html[data-theme] select,
+html[data-theme] .selectize-input, html[data-theme] .selectize-dropdown {
+  background: var(--color-bg); color: var(--color-text); border-color: var(--color-neutral-400);
+}
+html[data-theme="dark"] .form-control, html[data-theme="dark"] .form-select, html[data-theme="dark"] select,
+html[data-theme="dark"] .selectize-input, html[data-theme="dark"] .selectize-dropdown { background: #313131; }
+html[data-theme] .selectize-dropdown .active { background: var(--color-neutral-200); color: var(--color-neutral-900); }
+html[data-theme] .btn-outline-secondary, html[data-theme] .btn-default {
+  background: var(--color-bg); color: var(--color-text); border-color: var(--color-neutral-400);
+}
+html[data-theme] .ie-seg-opt span { background: var(--color-bg); color: var(--color-text); border-color: var(--color-neutral-400); }
+html[data-theme] .ie-seg-opt input:checked + span { background: var(--color-accent-2); color: #ffffff; border-color: var(--color-accent-2); }
+html[data-theme] .modal-content { background: var(--color-bg); color: var(--color-text); }
+html[data-theme] .ie-explain-summary, html[data-theme] .ie-explain-body { color: var(--color-neutral-700) !important; }
+html[data-theme] .ie-explain-body { border-left-color: var(--color-neutral-300) !important; }
+html[data-theme] .ie-callout { background: var(--color-surface); color: var(--color-text); }
+html[data-theme] code { color: var(--color-accent); background: transparent; }
+
+.ie-theme-toggle { width: 100%; margin-top: 10px; padding: 6px 8px; font-size: 12px; font-weight: 700;
+  background: transparent; color: var(--rail-fg); border: 1px solid var(--rail-muted); cursor: pointer; }
+.ie-theme-toggle:hover { border-color: var(--rail-fg); }
