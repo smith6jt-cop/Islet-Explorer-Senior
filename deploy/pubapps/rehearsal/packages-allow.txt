@@ -1,0 +1,4 @@
+# Package calls of features that are switched off in production, with the reason each is
+# allowed to be unresolved in the registered image. One per line: `pkg  reason` or
+# `pkg::fn  reason`. Keep this list empty unless the rehearsal names a call; every entry is
+# a feature the site does not have.
