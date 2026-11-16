@@ -5,7 +5,7 @@
 
 .workbook_domains <- function() {
   out <- list()
-  for (cfg in c("apps/islet/config/islet_default.yml", "apps/islet/config/run20_default.yml")) {
+  for (cfg in c("apps/islet/config/islet_default.yml", "apps/islet/config/io60_default.yml")) {
     path <- tryCatch(.find_repo_file(cfg), error = function(e) NULL)
     if (!is.null(path)) out[[cfg]] <- path
   }

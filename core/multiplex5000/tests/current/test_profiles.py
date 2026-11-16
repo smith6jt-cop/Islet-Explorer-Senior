@@ -106,7 +106,7 @@ def test_every_spelling_normalize_accepts_is_an_alias_of_its_tissue():
 
 
 def test_the_phenocycler_pixel_size_mirrors_the_app_config():
-    config = yaml.safe_load((REPO / "apps/islet/config/run20_default.yml").read_text())
+    config = yaml.safe_load((REPO / "apps/islet/config/io60_default.yml").read_text())
     assert SHIPPED[("platform", "phenocycler")].pixel_size_um == config["pixel_size_um"]
 
 

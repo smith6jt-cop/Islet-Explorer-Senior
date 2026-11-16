@@ -3,7 +3,7 @@
 # other tabs. For registry cards, require a loaded plot/table or a named guard
 # note. A heading or empty output is not proof that the card's server ran.
 #
-# NOT_CRAN=true ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+# NOT_CRAN=true ISLET_DOMAIN_CONFIG=config/io60_default.yml \
 #   Rscript tests/tab_smoke.R /tmp/tabshots
 #
 # Saves tab/card screenshots, tab HTML, browser/app logs and report.json.

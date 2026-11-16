@@ -331,7 +331,7 @@ XTYPING_PREREQ = (
     "walk, and moving the files is `retire.py --kind code --tier 2 --execute`, which is the "
     "maintainer's to run.")
 
-#: The two live domain roots (apps/islet/config/{islet_default,run20_default}.yml). An entry that
+#: The two live domain roots (apps/islet/config/{islet_default,io60_default}.yml). An entry that
 #: names an output which still EXISTS under one of these is c2, not c1.
 LIVE_DOMAIN_ROOTS = (f"{REPO}/data/app_data", f"{REPO}/data/development/typing/app")
 
@@ -902,7 +902,7 @@ CODE_LIBRARY = [
      "evidence)', read as the committed spelling by integration/vocab.py:206-209 "
      "(PHENO_UNRESOLVED), scripts/senior/build_grid_composition.py:272 (PANC_CLASS_NONCALL), "
      "modality_concordance.py:186 ('AUTHORITY. The class vocabulary is ... refine.py'), "
-     "apps/islet/config/run20_default.yml:42,57, apps/islet/R/00_globals.R:653 and "
+     "apps/islet/config/io60_default.yml:42,57, apps/islet/R/00_globals.R:653 and "
      "apps/R/ieCore/R/ie_availability.R:18; and the process-wide guard it installs at import "
      "(:336) against the producerless refinement_log.json. Its 5th-percentile bound demotes "
      "about 5% of every class by construction (REFINEMENT.md section 6); the ruling did not "

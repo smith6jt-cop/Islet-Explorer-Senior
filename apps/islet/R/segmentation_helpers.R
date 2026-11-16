@@ -5,7 +5,7 @@
 # resolve to the same list, which is the point of deriving it:
 #
 #   CODEX (islet_default.yml)   five  -- Islet, IsletExpanded, Nerve, Capillary, Lymphatic
-#   run cohort (run20_default)  six   -- the five above plus IsletNonEndocrine, the
+#   run cohort (io60_default)  six   -- the five above plus IsletNonEndocrine, the
 #                                        non-endocrine region (correction E), declared in that
 #                                        config alone so the CODEX build is unchanged
 #

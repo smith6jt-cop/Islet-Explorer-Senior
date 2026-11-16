@@ -20,7 +20,7 @@ Domain contracts:
 
 - `apps/islet/config/islet_default.yml` — the legacy CODEX cohort, 15 donors,
   `data/app_data`
-- `apps/islet/config/run20_default.yml` — the PhenoCycler run cohort, 20 donors
+- `apps/islet/config/io60_default.yml` — the PhenoCycler run cohort, 20 donors
   (17 clean + 3 marginal), `data/development/typing/app`. Its display vocabulary
   is the eight classes the subpanel classification decides plus one declared
   *absence*, `Unresolved`, which no producer writes today

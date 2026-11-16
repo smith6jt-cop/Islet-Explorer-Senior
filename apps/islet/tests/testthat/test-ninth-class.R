@@ -12,7 +12,7 @@
 # that it is not one -- `absence: true` in the DOMAIN, and a colour that is achromatic while
 # every cell type's colour has a hue.
 
-.run20 <- function() ie_load_domain(.find_repo_file("apps/islet/config/run20_default.yml"))
+.run20 <- function() ie_load_domain(.find_repo_file("apps/islet/config/io60_default.yml"))
 
 #: The eight classes as they stood before 2026-09-18, in order. A literal on purpose: this is
 #: the thing that must NOT have changed, so deriving it from the file under test would prove

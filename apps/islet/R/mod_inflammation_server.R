@@ -59,7 +59,7 @@ inflammation_server <- function(id, prepared, donor_colors = reactive(DONOR_COLO
 
     # DOMAIN, not a literal: this is the other cohort's vocabulary, and it
     # orders every stage contrast in this module. The run cohort declares its
-    # own levels in config/run20_default.yml.
+    # own levels in config/io60_default.yml.
     status_levels <- domain_group_levels()
 
     # =========================================================================

@@ -12,7 +12,7 @@ would compare methods, not biology.
 | domain | config | data root |
 |---|---|---|
 | legacy CODEX, 15 donors | `config/islet_default.yml` | `../../data/app_data` |
-| PhenoCycler run cohort, 20 donors (17 clean + 3 marginal) | `config/run20_default.yml` | `../../data/development/typing/app` |
+| PhenoCycler run cohort, 20 donors (17 clean + 3 marginal) | `config/io60_default.yml` | `../../data/development/typing/app` |
 
 `ISLET_DOMAIN_CONFIG` picks one; with it unset the app falls back to the CODEX
 contract. Every data path resolves through `ieCore::domain_data_root()` /
@@ -26,7 +26,7 @@ refinement pass that writes it was ruled in on 2026-09-23 and is wired as the
 `build_cells.py --refine` join (into `refined_class`, beside `cell_class`), and that
 join has not run; `typing/app` is built from `cell_class`, eight classes plus
 `Excluded`. It is declared ahead of its data so a card meets a named
-absence instead of an unmapped value. See the header of `config/run20_default.yml`.
+absence instead of an unmapped value. See the header of `config/io60_default.yml`.
 
 These configs are downstream display contracts. They must not be used to define
 upstream marker calls, positivity or cell identities.
@@ -45,7 +45,7 @@ Rscript tests/parse_check.R
 Rscript tests/run_tests.R
 
 # run cohort
-ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+ISLET_DOMAIN_CONFIG=config/io60_default.yml \
   Rscript -e 'shiny::runApp(".", port = 7777)'
 
 # legacy CODEX domain, with the heavy backends off

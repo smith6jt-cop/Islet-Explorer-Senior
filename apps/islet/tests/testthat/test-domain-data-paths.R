@@ -47,7 +47,7 @@ test_that("a domain with no data: block resolves to the historical CODEX literal
 
 test_that("no app data path escapes the active domain's root", {
   for (config in c("apps/islet/config/islet_default.yml",
-                   "apps/islet/config/run20_default.yml")) {
+                   "apps/islet/config/io60_default.yml")) {
     if (!file.exists(suppressWarnings(tryCatch(.find_repo_file(config),
                                                error = function(e) "")))) next
     ie_set_domain(ie_load_domain(.find_repo_file(config)))
@@ -62,7 +62,7 @@ test_that("no app data path escapes the active domain's root", {
 })
 
 test_that("the run cohort declares its own root, distinct from the CODEX one", {
-  config <- tryCatch(.find_repo_file("apps/islet/config/run20_default.yml"),
+  config <- tryCatch(.find_repo_file("apps/islet/config/io60_default.yml"),
                      error = function(e) NULL)
   skip_if(is.null(config), "run cohort config not present")
 

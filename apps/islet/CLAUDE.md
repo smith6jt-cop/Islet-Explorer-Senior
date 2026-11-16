@@ -28,7 +28,7 @@ from the loaded data or the DOMAIN; never write a cohort's size, its donor ids o
 into a string.
 
 **The run cohort's vocabulary has nine entries and eight cell types.** `Unresolved` is the ninth
-entry in `config/run20_default.yml`, and it is an *absence*, not a class: it is what the typing's
+entry in `config/io60_default.yml`, and it is an *absence*, not a class: it is what the typing's
 second step (`core/multiplex5000/scripts/typing/refine.py`, producer label
 `Unresolved (no lineage evidence)`) writes on a cell demoted out of Exocrine. There is one class per
 cell, reached in two steps; `cell_class` and `refined_class` are the steps' columns, not two classes.
@@ -51,7 +51,7 @@ it needs `NOT_CRAN=true`, or `AppDriver$new()` skips with "Reason: On CRAN", whi
 failure and is really a refusal to run.
 
 ```bash
-NOT_CRAN=true ISLET_DOMAIN_CONFIG=config/run20_default.yml Rscript tests/tab_smoke.R /tmp/tabshots
+NOT_CRAN=true ISLET_DOMAIN_CONFIG=config/io60_default.yml Rscript tests/tab_smoke.R /tmp/tabshots
 ```
 
 ## Tabs

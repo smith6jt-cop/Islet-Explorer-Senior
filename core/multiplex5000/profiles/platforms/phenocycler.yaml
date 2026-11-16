@@ -136,5 +136,5 @@ panel_names:
   metabolic_suffix: MetSI
   count_word: markers
 sources:
-  pixel_size_um: apps/islet/config/run20_default.yml pixel_size_um (the QuPath preflight declares the same)
+  pixel_size_um: apps/islet/config/io60_default.yml pixel_size_um (the QuPath preflight declares the same)
   panel_names: the maintainer's naming, 2026-10-21, signs corrected 2026-10-24; markers as each qptiff's ScanProfile records them

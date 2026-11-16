@@ -1,0 +1,72 @@
+SENIOR APP ON THE DEV SITE — plan of 2026-11-14 (approved 2026-11-16)
+
+GOAL
+- The dev address serves the Senior app: Modernist design, TissUUmaps viewer, newest typing, latest cards.
+- Production stays on the CODEX app. CODEX returns to dev with one command.
+
+DATA
+- PhenoCycler: release io60-phenocycler-20261113-no-epcam, pinned by hash d9dd9888…cae7. 25 donors.
+- Xenium: HiPerGator Cell Typing candidate of 2026-10-28 (receipt 893a973e…), with the 2026-11-09 tissue masks
+  and the 1,333 recorded exclusions. No newer Xenium typing was found. The reviewed 2026-10-08 corrections are
+  not in it.
+- Every view names its release and says provisional.
+
+RULES
+- Keep to the architecture of UFRC ticket 83810: one container; no new route, port, server or sign-in change.
+- Only image files in the image store. Outlines and cell classes reach the browser only through the app.
+- No outside connection at run time. Statistics, Inflammation, AI and test output off.
+- Nothing goes to the VM before the PI / data-owner confirmation and UFRC's answer on the ticket.
+- At least 7 GiB stays free on the VM after any transfer. The dev memory cap stays 4 GiB.
+
+ORDER
+- Gates and inspection -> Shared foundation -> PhenoCycler dataset and first cards -> Rehearsal in the exact
+  image -> First switch -> PhenoCycler additions -> Xenium and Both cards -> Viewer trial, then first donors ->
+  Per-cell cards -> Selected formats and mablab cards -> Late items. Hand-back at any time.
+
+FIRST SWITCH SHOWS
+- Composition, Islet immune density, Composition By Donor. The Viewer tab says its images are not on the site yet.
+
+NEEDS YOU
+- PI / data-owner confirmation and UFRC's answer. The VM inspection. Your go before each VM change.
+- The allocation after 30 November. Your view of the screenshots. A sign-in file for public checks.
+- QuPath closed for viewer builds. Storage for more donors. Your go for each Xenium re-run.
+
+NOT DELIVERED
+- Xenium typing newer than 2026-10-28: none was found. The reviewed 2026-10-08 partition corrections are not in
+  the candidate that is shown.
+- Any Xenium or Both card between the first switch and the Xenium and Both cards step; at the first switch three
+  cards are live.
+- Four of the 18 latest cards (UMAPs, Leiden clusters, Islet-Level UMAPs, Immune cells and beta-cell content);
+  Insulitis prevalence as CODEX has it. From the Plot cards: the Microenvironment layer, the nPOD list, the
+  default diameter cut, the object-class selector and the "Against a donor clinical value" plot type.
+- Post-Xenium IF for more than 3 donors (20 IF scans exist; four have no usable transform). T-cell test results.
+  Any MALDI card. The mablab image views inside the app.
+- The viewer for more than two or three of 25 donors; any Xenium or lymph node imagery in it; a live TissUUmaps
+  server (its layer-information button and project download do nothing in a static page).
+- Probably, any of this on the dev address before 2026-11-30.
+- Anything proven end to end: the app has never run in this image, the static viewer has never run in a browser,
+  and the address script does not exist yet.
+
+WORDS USED
+- **Display dataset** — the small folder of tables, plus one manifest, that every card reads.
+- **Manifest** — the file naming each typing release, its status, and a hash for every table.
+- **Pin** — a release fixed by its hash, so a rewrite under the same name is caught.
+- **Provisional, candidate** — a result whose checks passed but which nobody has accepted (Cell Typing output,
+  RNA islet boundaries, lymph node rule matches).
+- **Receipt** — a pipeline stage's record of what it wrote, with a hash per file. **Gate** — that stage's
+  automatic checks.
+- **Rail** — the navigation column of the Modernist design. **Domain file** — the app's list of labels, colours
+  and plain-word explanations for one dataset.
+- **Container image** — the scanned package of R and its libraries that runs the app. **App bundle** — the app's
+  code as one archive. **Data release** — the display dataset as one sealed folder. **Unit** — the service file
+  that starts the container.
+- **Dev address** — `devislet-explorer.rc.ufl.edu`. UFRC forwards it to one port on the VM, so one app holds it.
+- **Image store** — the read-only image folder that UFRC's web server answers itself.
+- **Tiles** — an image cut in advance into small pictures at several zoom levels.
+- **Object** — one outlined region treated as a unit. PhenoCycler islet objects come from the QuPath pixel
+  classifier; endocrine RNA objects are built from RNA-typed endocrine cells.
+- **Peri-islet expansion** — the 20 µm zone around an islet. **Fitted islet** — an islet with a place on its
+  donor's trajectory graph.
+- **BANKSY** — an unsupervised method that groups cells by expression and neighbourhood. Its groups are spatial
+  clusters, not cell types.
+- **Post-Xenium IF** — the immunofluorescence scan taken of the same section after Xenium.

@@ -9,7 +9,7 @@ Detailed reference for the Spatial tab. Linked from `apps/islet/CLAUDE.md`.
 > islets, 9,130 / 9,677 spatial records, 15 per-donor CSVs, 23.3 M cells) and the marker
 > positivity are all that build's.
 >
-> **The PhenoCycler run cohort** (`config/run20_default.yml`, 20 donors) carries eight classes
+> **The PhenoCycler run cohort** (`config/io60_default.yml`, 20 donors) carries eight classes
 > plus one declared absence, and **no per-marker positivity at all** — its typing never asks "is
 > this cell `<marker>`-positive" as a standing question, so its `cell_distance` view has no
 > `{m}_pos` columns and `cell_distance_has_markers()` returns FALSE for it. Card C's marker mode

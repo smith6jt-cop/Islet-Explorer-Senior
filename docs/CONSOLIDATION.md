@@ -376,7 +376,7 @@ agree the earlier row stands; only the differences are worth reading.
 | 2 | done; two items left undone on purpose | **holds.** No `.gitmodules`. Both leftovers still outstanding: `git tag -l 'phenocycler-v*'` returns **0**, and the rollback assets are still on disk at `/home/smith6jt/repo-backups/2026-08-13` (**1.2 GB**) |
 | 3 | done 2026-09-03 | **holds.** `analysis/xenium`, `analysis/follicle`, `core/phenocycler`, `core/panels` all present |
 | 4 | rewritten in writing; not executed | **holds, and the problem has grown.** The rewrite names two protein typing lanes to reconcile. There are now **four**: `scripts/celltype` (15 py), `scripts/kintsugi` (10 py), `scripts/broadtype` (10 py), `scripts/typing` (48 py) |
-| 5 | done 2026-09-04 | **holds.** `apps/R/ieCore/DESCRIPTION` present; all three domain configs present (`islet_default.yml`, `run20_default.yml`, `lymphoid_default.yml`) |
+| 5 | done 2026-09-04 | **holds.** `apps/R/ieCore/DESCRIPTION` present; all three domain configs present (`islet_default.yml`, `io60_default.yml`, `lymphoid_default.yml`) |
 | 6 | reconciliation done; archival gated | **reconciliation holds; archival not done.** All six source repositories read `archived=false` on GitHub. `Islet-Explorer` was pushed **2026-09-09**, after consolidation — consistent with Junior remaining a separate publication build |
 
 **Four of seven phases complete** (0, 2, 3, 5). One void and unbuilt (1), one not executed (4),
