@@ -1,0 +1,4 @@
+RELEASE=stub-dev-release
+INSTANCE=islet-explorer-dev
+PORT=3839
+MEMORY=4g
