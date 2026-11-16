@@ -424,42 +424,42 @@ the pancreas methods (maintainer, 2026-10-19).
 
 ## The app
 
-Two datasets, deliberately separate, selected by **`ISLET_DOMAIN_CONFIG`**:
+Plan of record: `docs/PLAN_2026-11-14_SENIOR_ON_DEVISLET.txt` (approved 2026-11-16) — the Senior
+app on the dev PubApps address, on the newest typing. Nothing goes to the VM before the gates in
+`deploy/DEPLOY.md` are opened by the maintainer.
 
-| domain | config | data root |
-|---|---|---|
-| legacy CODEX, 15 donors | `apps/islet/config/islet_default.yml` | `data/app_data` |
-| PhenoCycler run cohort, 20 donors | `apps/islet/config/io60_default.yml` | `data/development/typing/app` |
+The app reads **one display dataset** and nothing else: the folder mounted as `$ISLET_DATA_ROOT`,
+written by `scripts/senior/export_display_dataset.py` from releases pinned by hash (contract:
+`docs/DISPLAY_DATASET.md`; staging: `/data/io60-display/datasets/<dataset id>/data`). Its manifest
+names each release, its status and a hash per table, and the domain file
+`apps/islet/config/io60_default.yml`, which declares every release label once. Start-up stops on
+a missing piece; there is no fallback and no second domain. `islet_default.yml` (the legacy CODEX
+vocabulary) remains only as a fixture for the shared package's tests.
 
-They share five donors and no vocabulary, so they are **never merged** — a cross-donor comparison
-spanning both would compare methods, not biology. Every data path resolves through
-`ieCore::domain_data_root()`; a path that escapes the active domain's root serves the wrong cells for
-a right-looking islet, and the testthat suite asserts against exactly that.
+Architecture: entrypoint `apps/islet/app.R`; start-up `R/00_00_iecore.R` (`ie_release_boot`);
+packages and switches `R/00_globals.R`; the rail, tabs and cards `R/card_registry.R`; one file per
+card `R/card_<id>.R`; release labels `R/ui_release.R`; shared R in `apps/R/ieCore`
+(`ie_release.R`, the bounded DuckDB reader in `ie_layer_io.R`). The rail has four groups —
+PhenoCycler, Xenium, Both, Images — and a tab shows only when the dataset holds its tables. The
+tabs that read September data sit unsourced in `apps/islet/legacy/` until each is rebuilt.
 
-Architecture: entrypoint `apps/islet/app.R`; constants and state `R/00_globals.R`; loading
-`R/data_loading.R`; tabs `R/mod_*_server.R`; helpers `R/{drilldown,segmentation,spatial,viewer}_helpers.R`.
+Conventions: donor status orders `ND < Aab+ < T1D` (the domain file maps a release's spelling);
+every view names its release and says its status; an unavailable measurement is drawn as
+unavailable, never zero; the donor is the unit, and no ordering pooled across donors is shown;
+peri-islet expansion counts are memberships; no release id, donor id or cohort size in app code.
 
-Conventions: donor status orders `ND < Aab+ < T1D`; donor colours are centralised in `00_globals.R`;
-say **Sex** in labels though the stored column is `gender`; use `scales::pseudo_log_trans(base = 10)`
-where zeros must stay visible; core parents are `Islet_N` and the expansion is `Islet_N_exp20um`
-(every expansion is 20 µm — derive it from the signed distance, not the annotation); guard
-root-level outputs by active tab and keep module inputs namespaced; build a downloadable ggplot once
-and share it between the renderer and its `downloadHandler`.
-
-Development server, which must stay exactly two directories deep:
+Development server:
 
 ```bash
-cd apps/islet && ISLET_DOMAIN_CONFIG=config/io60_default.yml \
-  Rscript -e 'shiny::runApp(".", port = 7777)'
+cd apps/islet && ISLET_DATA_ROOT=/data/io60-display/datasets/<dataset id>/data \
+  /opt/R/4.5.1/bin/Rscript -e 'shiny::runApp(".", port = 7777)'
 ```
 
 R **4.5.1** with the `~/R/…/4.5` library — `/usr/bin/Rscript` is 4.6.1 and silently lacks the
-dependencies. Production is nginx + shiny-server; see `deploy/DEPLOY.md` and `apps/islet/CLAUDE.md`.
-Never treat the development server as a deployment test: Avivator needs HTTP Range, which `runApp`
-does not serve.
+dependencies. The deployment test is the rehearsal in the registered container image
+(`deploy/DEPLOY.md`), never the development server.
 
-App-specific UI, viewer, deployment and reticulate guidance: `apps/islet/CLAUDE.md`. Script lanes:
-`scripts/CLAUDE.md`.
+App guidance: `apps/islet/CLAUDE.md`. Script lanes: `scripts/CLAUDE.md`.
 
 ## Source control
 
