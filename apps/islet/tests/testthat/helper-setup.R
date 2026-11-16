@@ -79,8 +79,23 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
   islet_composition$donor <- islets$donor[match(islet_composition$islet_id, islets$islet_id)]
   islet_composition$cells <- as.integer(1 + (seq_len(nrow(islet_composition)) * 7) %% 23)
   islet_composition$fraction <- 0
+  points <- data.frame(
+    islet_id = islets$islet_id, donor = islets$donor, disease = islets$disease,
+    combined_immune_per_mm2 = islets$combined_immune_per_mm2,
+    graph_exclusion = c(rep("", 8), "BELOW_10_ELIGIBLE_CORE_CELLS"),
+    graph_cluster = c("0", "0", "1", "0", "1", "1", "0", "0", NA),
+    graph_x = c(0, 1, 2, 0, 1, 2, 0, 1, NA), graph_y = c(0, 1, 0, 0, 2, 0, 1, 1, NA),
+    graph_dpt = c(0, .4, 1, 0, .5, 1, 0, 1, NA),
+    graph_root = c(TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, TRUE, FALSE, FALSE), stringsAsFactors = FALSE)
+  nodes <- data.frame(graph_cluster = c("0", "1", "0", "1", "0"), graph_x = c(.5, 2, 0, 1.5, .5),
+                      graph_y = c(.5, 0, 0, 1, 1), n_islets = c(2L, 1L, 1L, 2L, 2L),
+                      median_dpt = 0, median_density = 0, donor = c("A1", "A1", "B2", "B2", "C3"),
+                      is_root_cluster = c(TRUE, FALSE, TRUE, FALSE, TRUE), stringsAsFactors = FALSE)
+  edges <- data.frame(donor = c("A1", "B2"), source = "0", target = "1", connectivity = 0.5,
+                      in_tree = TRUE, stringsAsFactors = FALSE)
   frames <- list(pc_donors = donors, pc_donor_composition = composition, pc_islets = islets,
-                 pc_islet_composition = islet_composition)
+                 pc_islet_composition = islet_composition, pc_trajectory_points = points,
+                 pc_trajectory_nodes = nodes, pc_trajectory_edges = edges)
   if (!is.null(tables)) frames <- frames[tables]
   entries <- list()
   for (name in names(frames)) {

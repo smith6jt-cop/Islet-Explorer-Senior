@@ -65,6 +65,9 @@ git -C "${senior_repo}" archive --format=tar "${senior_full}" apps/islet apps/R/
 mkdir -p -- "${out}/app/R"
 mv -- "${staging}/apps/islet" "${out}/app/shiny_app"
 mv -- "${staging}/apps/R/ieCore" "${out}/app/R/ieCore"
+# apps/islet/legacy holds modules waiting for their port. Nothing sources them and they call
+# packages the image lacks, so they are not packaged.
+rm -rf -- "${out}/app/shiny_app/legacy"
 rmdir -- "${staging}/apps/R" "${staging}/apps" "${staging}"
 [[ -f "${out}/app/shiny_app/app.R" ]] || { echo "ERROR: ${senior_full} has no apps/islet/app.R." >&2; exit 65; }
 [[ ! -e "${out}/scripts/verify_release_data.R" ]] || { echo "ERROR: CODEX's archive already holds scripts/verify_release_data.R." >&2; exit 65; }

@@ -107,7 +107,8 @@ server <- function(input, output, session) {
     }
     get_donor_color_palette(name)
   })
-  ctx <- list(status_colors = status_colors, active_tab = active_tab)
+  # `shared`: selections more than one card reads (the donor of the Trajectory tab).
+  ctx <- list(status_colors = status_colors, active_tab = active_tab, shared = reactiveValues())
 
   for (tab in IE_TAB_LIST) {
     if (identical(tab$key, "Viewer")) next

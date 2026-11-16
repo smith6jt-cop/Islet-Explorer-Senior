@@ -44,7 +44,15 @@ IE_CARDS <- list(
        unit = "islet, per donor"),
   list(id = "pc_composition_by_donor", tab = "Cohort", title = "Composition By Donor",
        release = "phenocycler", requires = c("pc_donors", "pc_islet_composition"),
-       unit = "donor")
+       unit = "donor"),
+  list(id = "pc_trajectory", tab = "Trajectory", title = "Trajectory graph",
+       release = "phenocycler",
+       requires = c("pc_donors", "pc_trajectory_points", "pc_trajectory_nodes", "pc_trajectory_edges"),
+       unit = "islet, one donor"),
+  list(id = "pc_ordering", tab = "Trajectory", title = "Each donor's own ordering",
+       release = "phenocycler",
+       requires = c("pc_donors", "pc_trajectory_points", "pc_trajectory_nodes", "pc_trajectory_edges"),
+       unit = "islet, one donor")
 )
 
 .ie_registry_check <- function() {

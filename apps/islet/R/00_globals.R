@@ -7,6 +7,10 @@ library(ggplot2)
 library(plotly)
 library(jsonlite)
 
+# The theme is bslib's precompiled Bootstrap 5 bundle; nothing is compiled, so no Sass cache is
+# kept. (The container's home folder is read-only and a cache folder could not be made there.)
+options(sass.cache = FALSE)
+
 # ---- switches ---------------------------------------------------------------
 # Every optional feature is off unless its switch is on, and the container's entrypoint
 # refuses to start a production container with any of them on.

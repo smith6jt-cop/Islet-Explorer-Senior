@@ -15,8 +15,8 @@ ie_tab_ui <- function(id, tab_key) {
   )
 }
 
-#' @param ctx list of reactives shared by every card: `status_colors` (named by status
-#'   level), `active_tab`.
+#' @param ctx shared by every card: reactives `status_colors` (named by status level) and
+#'   `active_tab`, and `shared`, reactiveValues for a selection more than one card reads.
 ie_tab_server <- function(id, tab_key, ctx) {
   moduleServer(id, function(input, output, session) {
     for (card in ie_cards_available(tab_key)) {

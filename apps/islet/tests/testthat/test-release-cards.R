@@ -17,7 +17,7 @@ test_that("the registry is consistent and every card has its two functions", {
 test_that("a tab appears only when the dataset holds its tables", {
   groups <- evalq(ie_rail_groups(), app)
   expect_identical(vapply(groups, `[[`, "", "label"), c("PhenoCycler", "Images"))
-  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), c("Cohort", "Viewer"))
+  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), c("Cohort", "Trajectory", "Viewer"))
   ie_release_boot(.fixture_dataset(tables = "pc_donors"), config_dir = .app_config_dir)
   expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), "Viewer")
   expect_length(evalq(ie_cards_available(), app), 0L)
@@ -70,6 +70,25 @@ test_that("Composition By Donor pools counts per donor and renormalises to the t
   expect_identical(nrow(app$pc_composition_shown(core, character(0))), 0L)
   order <- app$pc_composition_donor_order(core, "id")
   expect_identical(order, c("A1", "B2", "C3"))
+})
+
+test_that("every trajectory view holds one donor", {
+  expect_identical(unname(app$pc_trajectory_donors()), c("A1", "B2", "C3"))
+  for (donor in c("A1", "B2", "C3")) {
+    g <- app$pc_trajectory_donor(donor)
+    expect_identical(unique(g$fitted$donor), donor)
+    expect_true(all(g$nodes$donor == donor))
+    expect_true(all(g$edges$donor == donor))
+    expect_s3_class(app$pc_trajectory_figure(g, "phenocycler"), "plotly")
+    expect_s3_class(app$pc_ordering_figure(g, "#000000", "phenocycler"), "plotly")
+  }
+  last <- app$pc_trajectory_donor("C3")
+  expect_identical(nrow(last$fitted), 2L)
+  expect_identical(as.integer(last$not_fitted), 1L)
+  # No pooled ordering field reaches the app: the table holds only each donor's own.
+  expect_false(any(c("pseudotime", "pseudotime_rank", "composition_dpt", "paga_x", "leiden") %in%
+                     names(ie_release_table("pc_trajectory_points"))))
+  expect_equal(app$.pc_density_scale(0), 0)
 })
 
 test_that("every CSV header and every card frame names the release and its status", {

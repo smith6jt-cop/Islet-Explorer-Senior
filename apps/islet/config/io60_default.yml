@@ -213,3 +213,4 @@ glossary:
   admitted_cell: "Admitted cell: a detection with a nucleus that passed the release's checks. A detection with no nucleus is not counted anywhere."
   immune_density: "Immune density: immune cells per mm² of the islet and its peri-islet expansion together."
   donor_unit: "The donor is the unit of comparison. Cells and islets from one donor are not independent."
+  trajectory_reading: "Each donor's graph is fitted on that donor's islets alone, from their cell composition, starting at the donor's fitted islet with the lowest measured immune density. The ordering is a cross-sectional distance through islet compositions. Immune counts are part of the composition, so its association with density is descriptive. It does not show density rising over time, branching in time, or observed disease progression."

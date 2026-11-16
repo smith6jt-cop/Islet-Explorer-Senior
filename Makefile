@@ -39,7 +39,7 @@ export LANG ?= C.UTF-8
 export LC_ALL ?= C.UTF-8
 
 .PHONY: help test _test-all test-core test-current test-integration test-research test-fast test-workflow test-data test-lanes test-xenium test-follicle \
-        test-r test-r-parse test-r-app test-r-viewer test-r-panels test-scripts test-display geojson-outline env-check lock producers
+        test-r test-r-parse test-r-app test-r-viewer test-r-panels test-scripts test-display test-deploy geojson-outline env-check lock producers
 
 help:
 	@sed -n '6,16p' $(MAKEFILE_LIST) | sed 's/^# \{0,3\}//'
@@ -159,6 +159,11 @@ geojson-outline:
 	  exit 2; \
 	fi
 	$(PY) core/multiplex5000/scripts/typing/build_nonendocrine_outline.py --include-marginal $(if $(DONORS),--donors $(DONORS),)
+
+# The dev-address tooling against stubbed services: take then give restores CODEX's dev area
+# byte for byte, production paths are refused, and nothing changes without the go variable.
+test-deploy:
+	bash deploy/pubapps/tests/run.sh
 
 env-check:
 	$(PY) scripts/env_check.py
