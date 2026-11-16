@@ -3,8 +3,8 @@
 #
 #   QuPath cohort manifest -> ingest -> geometry QC -> REDSEA -> expression
 #
-# This wrapper runs ONLY that source workflow. The layer and typing/app artifacts built on top of
-# it have their own driver:  scripts/senior/build_layers.py --check | --plan | --run
+# This wrapper runs ONLY that source workflow. The layer and typing/app builders beside it run
+# standalone; the driver that ordered them (build_layers.py) was removed on 2026-11-16.
 #
 # Examples:
 #   bash scripts/senior/run_pipeline.sh

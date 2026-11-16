@@ -368,7 +368,7 @@ Islet-Explorer-Senior/
 ├── data/app_data/                 # Legacy CODEX domain root (gitignored)
 ├── data/development/              # Mutable review artifacts, incl. typing/ and typing/app (gitignored)
 ├── scripts/                       # App-data and viewer-asset scripts; see scripts/CLAUDE.md
-│   └── senior/                    # The nine layer builders + build_layers.py, which owns their order
+│   └── senior/                    # The layer builders, and export_display_dataset.py (the display dataset)
 ├── islet_analysis/                # Generated islet-level H5ADs (gitignored)
 ├── core/multiplex5000/            # Subtree: QuPath→expression workflow, development lanes, integration
 ├── core/phenocycler/data/         # That workflow's data, kept in place until phase H (linked as core/multiplex5000/data)

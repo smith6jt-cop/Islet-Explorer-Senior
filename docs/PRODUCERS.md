@@ -51,6 +51,15 @@ them every release read and declaration -- Step 5c);
 `compartments` now declares the v3 root it resolves (build_layers.py:615), on the maintainer's
 go of the same day, and `test_no_node_declares_the_superseded_pln_release` keeps it so.
 
+**The artifact graph, 2026-11-16.** `scripts/senior/build_layers.py` and the `make check`, `make
+plan` and `make rebuild` targets that drove it were removed with the change that first shipped the
+display-dataset exporter (`scripts/senior/export_display_dataset.py`). The statements below about
+nodes, declared inputs and `make check` record that graph as it stood on their dates; the tests
+that walked its nodes (`test_class_columns_reach_the_graph_only_from_declared_producer_roots`,
+`test_no_node_declares_the_superseded_pln_release` and the four beside them) went with it.
+`core/multiplex5000/tests/current/test_declared_producers.py` still holds the four producers, the
+ledger's naming of them and the two blank identity-release bindings.
+
 ## Every other runnable typer
 
 Ledger buckets are `scripts/retire/dispositions.py`'s: `CODE_TIER1-4`, `KEEP_BESIDE_CODE`

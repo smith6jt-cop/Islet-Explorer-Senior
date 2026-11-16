@@ -1,4 +1,4 @@
-# One entry point for testing, checking and (gated) rebuilding this repository.
+# One entry point for testing and checking this repository.
 #
 # pytest -r: the last -r wins, so a bare -rs would hide the failure names that
 # core/multiplex5000/pyproject.toml:162 asks for with -ra. -rfEs names failures, errors and skips.
@@ -7,11 +7,9 @@
 #   make test-fast       the default lane without the data-state guards (-m "not data and not workflow")
 #   make test-workflow   both routes run the same code: the Snakemake graph and the notebooks (D3)
 #   make test-data       only the data-state guards, in every suite that has one (red = stale)
-#   make check           is every layer/app artifact newer than its inputs? (reads mtimes only)
-#   make plan            the rebuild the driver WOULD run, in order; runs nothing
+#   make test-display    the display-dataset exporter, on a synthetic release
 #   make geojson-outline REFUSES unless GO=1; the on-demand 61 GB GeoJSON outline pass, which
 #                        writes data/development/typing/geometry (DONORS="115 6374" to limit)
-#   make rebuild         REFUSES unless GO=1; then build_layers.py --run (skips fresh nodes)
 #   make env-check       the environment (PY=, default .venv) resolves phenocycler to THIS checkout,
 #                        no script names another, and where the data roots come from (site file)
 #   make lock            regenerate requirements.lock from the .venv (pip freeze, editables excluded)
@@ -41,7 +39,7 @@ export LANG ?= C.UTF-8
 export LC_ALL ?= C.UTF-8
 
 .PHONY: help test _test-all test-core test-current test-integration test-research test-fast test-workflow test-data test-lanes test-xenium test-follicle \
-        test-r test-r-parse test-r-app test-r-viewer test-r-panels test-scripts check plan geojson-outline rebuild env-check lock producers
+        test-r test-r-parse test-r-app test-r-viewer test-r-panels test-scripts test-display geojson-outline env-check lock producers
 
 help:
 	@sed -n '6,16p' $(MAKEFILE_LIST) | sed 's/^# \{0,3\}//'
@@ -141,18 +139,18 @@ test-r-panels:
 # scripts/test_*.py are the two real pytest modules (the two check_*.py beside them are
 # hand-rolled check scripts with synthetic inputs, run as scripts, and the R checks live under
 # apps/islet/tests). A new test_*.py under scripts/ is picked up by the glob.
-test-scripts:
+test-scripts: test-display
 	@echo "== scripts/test_*.py"
 	$(PYTEST) -q -rfEs scripts/test_*.py
 	@echo "== scripts/check_*.py"
 	$(PYENV) $(PY) scripts/check_build_tissuumaps_regions.py
 	$(PYENV) $(PY) scripts/check_export_viewer_cell_markers.py
 
-check:
-	$(PY) scripts/senior/build_layers.py --check
-
-plan:
-	$(PY) scripts/senior/build_layers.py --plan
+# The display-dataset exporter (docs/DISPLAY_DATASET.md). PYTHONPATH makes the central donor
+# exclusion the one in THIS checkout's core/multiplex5000, whatever the environment has installed.
+test-display:
+	@echo "== scripts/senior/tests (display dataset)"
+	PYTHONPATH=$(REPO)/core/multiplex5000 $(PYTEST) -q -rfEs scripts/senior/tests/test_export_display_dataset.py
 
 geojson-outline:
 	@if [ "$(GO)" != "1" ]; then \
@@ -161,14 +159,6 @@ geojson-outline:
 	  exit 2; \
 	fi
 	$(PY) core/multiplex5000/scripts/typing/build_nonendocrine_outline.py --include-marginal $(if $(DONORS),--donors $(DONORS),)
-
-rebuild:
-	@if [ "$(GO)" != "1" ]; then \
-	  echo "refusing: 'make rebuild' writes data/development/typing/app and /data/islet_layers." >&2; \
-	  echo "Run 'make plan', post it, get a go, then run 'GO=1 make rebuild'." >&2; \
-	  exit 2; \
-	fi
-	$(PY) scripts/senior/build_layers.py --run
 
 env-check:
 	$(PY) scripts/env_check.py

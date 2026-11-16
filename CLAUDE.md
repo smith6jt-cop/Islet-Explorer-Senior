@@ -269,11 +269,14 @@ under the repo-root `data/development/` — a level above `core/`.
 | `make test-data` | only the data-state guards; red means an artifact is stale |
 | `make test-lanes` | each development lane's own tests, lane by lane |
 | `make test-workflow` | both routes (Snakemake graph, notebooks) make the same outputs (D3) |
-| `make check` | is every layer/app artifact newer than its inputs? Reads mtimes only, and names every stale input, a run that did not finish, and a stale `typing/immune` |
-| `make plan` | the rebuild the driver would run, in order; runs nothing |
-| `make rebuild` | refuses unless `GO=1`; it writes `data/development/typing/app` and `/data/islet_layers` |
+| `make test-display` | the display-dataset exporter (`scripts/senior/export_display_dataset.py`, contract `docs/DISPLAY_DATASET.md`) on a synthetic release |
 | `make env-check` | the `.venv` (or `PY=…`) resolves `multiplex5000` and its `phenocycler` alias to this checkout |
 | `make producers` | prints `docs/PRODUCERS.md` |
+
+`make check`, `make plan`, `make rebuild` and the September layer graph they drove
+(`scripts/senior/build_layers.py`) were removed on 2026-11-16 with the change that first shipped
+the display-dataset exporter. The builders and every data folder stay; where a statement below
+cites `make check`, it records what that target reported on the date given.
 
 ## Cell typing, as it stands
 

@@ -1,0 +1,458 @@
+#!/usr/bin/env python
+"""Write, plan or verify the display dataset: the one folder every card of the Senior app reads.
+
+    export_display_dataset.py plan   --source <key>=<folder>,<release id>,<descriptor sha256> ...
+    export_display_dataset.py export --source ... --domain apps/islet/config/<domain>.yml \\
+        --dataset-id <id> --out <staging>/<id>/data --status-note "<why it is provisional>" \\
+        --viewer-note "<sentence shown on the Viewer tab>"
+    export_display_dataset.py verify <data folder> --source ... [--domain ...]
+
+The contract is ``docs/DISPLAY_DATASET.md``. Sources are arguments: no release id, donor,
+cohort size or label is written in this code. A source whose descriptor hash or id differs
+from its pin stops the run; so does a source file that changes while it is read. Rows are
+copied, never re-aggregated, and the totals of what was copied are held to the release's own
+records. ``plan`` writes nothing; ``export`` refuses a target that already holds anything.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from display_export import labels, manifest, phenocycler, probe_image  # noqa: E402
+from display_export.sources import (  # noqa: E402
+    ExportError, PinnedSource, parse_source, sha256_bytes, sha256_file)
+
+#: source key -> the module that knows that kind of release.
+ADAPTERS = {"phenocycler": phenocycler}
+TOTALS = ("donors", "cells", "islets", "fitted_islets", "zero_immune_islets")
+TOTAL_WORDS = {
+    "donors": "donors", "cells": "cells", "islets": "islets", "fitted_islets": "fitted islets",
+    "zero_immune_islets": "islets at measured zero"}
+_DATASET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_ABSOLUTE = re.compile(r"(?:^|[\s\"'=(])(?:/[^\s/]+/|[A-Za-z]:\\)")
+
+
+# ---------------------------------------------------------------------------------------------
+# reading the sources
+# ---------------------------------------------------------------------------------------------
+
+def read_sources(arguments: list[str]) -> dict[str, tuple[PinnedSource, object]]:
+    """source key -> (the pinned source, what its adapter built from it). Nothing is written."""
+    if not arguments:
+        raise ExportError("no --source was given")
+    out: dict[str, tuple[PinnedSource, object]] = {}
+    for text in arguments:
+        spec = parse_source(text)
+        if spec.key in out:
+            raise ExportError(f"--source {spec.key} was given twice")
+        if spec.key not in ADAPTERS:
+            raise ExportError(f"--source {spec.key}: no exporter for that kind of release; "
+                              f"known: {', '.join(sorted(ADAPTERS))}")
+        source = PinnedSource(spec)
+        out[spec.key] = (source, ADAPTERS[spec.key].build(source))
+    return out
+
+
+def held_to_records(key: str, built) -> list[str]:
+    """Differences between the built tables and the release's own records, and among the
+    tables. A removed donor is named, so a total that moved is never unexplained."""
+    adapter = ADAPTERS[key]
+    tables = {name: item.table for name, item in built.tables.items()}
+    problems = [f"{key}: {text}" for text in adapter.consistency(tables)]
+    found = adapter.totals(tables)
+    for total in TOTALS:
+        if found[total] != built.records[total]:
+            problems.append(
+                f"{key}: {TOTAL_WORDS[total]}: the release records {built.records[total]:,}, "
+                f"the tables hold {found[total]:,}")
+    if built.removed and problems:
+        problems.insert(0, f"{key}: removed by the central exclusion on "
+                           f"{adapter.PLATFORM}: {', '.join(built.removed)}. The release's "
+                           "records include them, so its totals cannot be confirmed.")
+    return problems
+
+
+def all_label_sets(sources) -> dict[str, list[str]]:
+    merged: dict[str, list[str]] = {}
+    for _, built in sources.values():
+        for name, values in built.label_sets.items():
+            if name in merged:
+                raise ExportError(f"label set {name} comes from two releases")
+            merged[name] = values
+    return dict(sorted(merged.items()))
+
+
+def check_labels(label_sets, domain: Path | None, allow_undeclared: bool) -> str:
+    if allow_undeclared:
+        return "labels: NOT checked against a domain file (--allow-undeclared-labels)"
+    if domain is None:
+        raise ExportError("--domain is required: every label must be declared in the domain file")
+    labels.check(label_sets, domain)
+    count = sum(len(values) for values in label_sets.values())
+    return f"labels: {count} in {len(label_sets)} sets, all declared in {domain.name}"
+
+
+# ---------------------------------------------------------------------------------------------
+# plan
+# ---------------------------------------------------------------------------------------------
+
+def describe(sources, out: Path | None) -> list[str]:
+    lines = [f"target folder: {out if out is not None else '(none given)'}"]
+    for key, (source, built) in sources.items():
+        lines.append(f"release {key}: {source.spec.release_id}  descriptor sha256 "
+                     f"{source.spec.descriptor_sha256} (matches the pin)")
+        if built.removed:
+            lines.append(f"  removed by the central exclusion: {', '.join(built.removed)}")
+        lines.append(f"  about/{key}.json  <- {ADAPTERS[key].DESCRIPTOR}, byte for byte")
+        for name, item in built.tables.items():
+            lines.append(f"  {f'tables/{name}.parquet':<40} {item.table.num_rows:>9,} rows  "
+                         f"{item.table.num_columns:>2} columns  <- {item.source}")
+        for total in TOTALS:
+            lines.append(f"  {TOTAL_WORDS[total]:<24} release records {built.records[total]:>12,}")
+    lines.append(f"{probe_image.RELATIVE_PATH}  synthetic, {len(probe_image.probe_bytes()):,} bytes")
+    lines.append(manifest.MANIFEST_NAME)
+    return lines
+
+
+def command_plan(args) -> int:
+    sources = read_sources(args.source)
+    problems = [p for key, (_, built) in sources.items() for p in held_to_records(key, built)]
+    print("\n".join(describe(sources, args.out)))
+    if args.domain is not None or args.allow_undeclared_labels:
+        try:
+            print(check_labels(all_label_sets(sources), args.domain, args.allow_undeclared_labels))
+        except ExportError as error:
+            problems.append(str(error))
+    for source, _ in sources.values():
+        source.recheck()
+    for problem in problems:
+        print(f"WOULD STOP: {problem}", file=sys.stderr)
+    print("plan: nothing was written" + ("" if not problems else "; an export would stop"))
+    return 1 if problems else 0
+
+
+# ---------------------------------------------------------------------------------------------
+# export
+# ---------------------------------------------------------------------------------------------
+
+def _refuse_flags(args) -> None:
+    if args.production and (args.allow_dirty or args.allow_undeclared_labels):
+        raise ExportError("--production refuses --allow-dirty and --allow-undeclared-labels")
+    if args.status not in manifest.STATUSES:
+        raise ExportError(f"--status must be one of {', '.join(manifest.STATUSES)}")
+    for name in ("status_note", "viewer_note", "dataset_id"):
+        if not (getattr(args, name) or "").strip():
+            raise ExportError(f"--{name.replace('_', '-')} is required and may not be empty")
+    if not _DATASET_ID.match(args.dataset_id):
+        raise ExportError(f"--dataset-id {args.dataset_id!r} is not a plain name")
+    if args.out.name != "data" or args.out.parent.name != args.dataset_id:
+        raise ExportError("--out must be <staging>/<dataset id>/data, as the contract lays it out")
+    if args.out.exists() and (not args.out.is_dir() or any(args.out.iterdir())):
+        raise ExportError(f"refusing: {args.out} exists and is not empty")
+
+
+def write_dataset(folder: Path, sources, args, commit: str, dirty: bool) -> dict:
+    """Write the whole dataset into ``folder`` (which must be new) and return its manifest."""
+    releases, tables, files = {}, {}, {}
+    for key, (source, built) in sources.items():
+        adapter = ADAPTERS[key]
+        about = f"about/{key}.json"
+        (folder / "about").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source.path(adapter.DESCRIPTOR), folder / about)
+        if sha256_file(folder / about) != source.spec.descriptor_sha256:
+            raise ExportError(f"{about}: the copy of the descriptor does not have the pinned hash")
+        releases[key] = {
+            "release_id": source.spec.release_id,
+            "modality": adapter.MODALITY,
+            "status": args.status,
+            "status_note": args.status_note.strip(),
+            "descriptor": about,
+            "descriptor_sha256": source.spec.descriptor_sha256,
+            "counts": {total: built.records[total] for total in TOTALS},
+            "layers": [],
+        }
+        for name, item in built.tables.items():
+            if name in tables:
+                raise ExportError(f"table {name} comes from two releases")
+            relative = f"tables/{name}.parquet"
+            manifest.write_table(item.table, folder / relative)
+            tables[name] = {
+                "path": relative,
+                "sha256": sha256_file(folder / relative),
+                "rows": item.table.num_rows,
+                "release": key,
+                "unit": item.unit,
+                "columns": item.table.column_names,
+                "source": item.source,
+                "source_sha256": source.sha256(item.source),
+            }
+    probe = probe_image.probe_bytes()
+    target = folder / probe_image.RELATIVE_PATH
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(probe)
+    files[probe_image.RELATIVE_PATH] = {"sha256": sha256_bytes(probe), "role": probe_image.ROLE}
+    document = manifest.build(
+        git_commit=commit, git_dirty=dirty, dataset_id=args.dataset_id,
+        domain=args.domain.name if args.domain is not None else "",
+        viewer_note=args.viewer_note.strip(), releases=releases, tables=tables,
+        label_sets=all_label_sets(sources), files=files,
+        expected_images=sum(1 for name in files if name.endswith(".ome.tiff")))
+    (folder / manifest.MANIFEST_NAME).write_bytes(manifest.dumps(document))
+    return document
+
+
+def command_export(args) -> int:
+    _refuse_flags(args)
+    commit, dirty = manifest.git_state()
+    if dirty and not args.allow_dirty:
+        raise ExportError(
+            "refusing: the exporter or a domain file differs from the commit the manifest would "
+            f"name ({', '.join(manifest.WATCHED)}). Commit first; --allow-dirty writes "
+            "git_dirty: true, which no release accepts.")
+    sources = read_sources(args.source)
+    problems = [p for key, (_, built) in sources.items() for p in held_to_records(key, built)]
+    if problems:
+        raise ExportError("nothing was written:\n  " + "\n  ".join(problems))
+    label_line = check_labels(all_label_sets(sources), args.domain, args.allow_undeclared_labels)
+
+    partial = args.out.with_name(args.out.name + ".partial")
+    if partial.exists():
+        raise ExportError(f"refusing: {partial} is left from an export that did not finish")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    partial.mkdir()
+    try:
+        document = write_dataset(partial, sources, args, commit, dirty)
+        for source, _ in sources.values():
+            source.recheck()
+        if args.out.exists():
+            args.out.rmdir()            # empty, checked above; anything else fails here
+        os.rename(partial, args.out)
+    except BaseException:
+        shutil.rmtree(partial, ignore_errors=True)
+        raise
+    print("\n".join(describe(sources, args.out)))
+    print(label_line)
+    print(f"exported {document['display']['dataset_id']} at commit {commit}"
+          + ("  (git_dirty: true -- not usable for a release)" if dirty else ""))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------
+# verify
+# ---------------------------------------------------------------------------------------------
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def verify(folder: Path, source_arguments: list[str], domain: Path | None,
+           allow_dirty: bool = False) -> tuple[list[str], list[str]]:
+    """(lines to print, problems). Re-hashes every table and file against the manifest and the
+    source descriptor against the pin, and sets the release's own totals beside the totals
+    recomputed from the exported tables."""
+    lines: list[str] = []
+    document = manifest.load(folder)
+    problems = manifest.envelope_problems(document, allow_dirty)
+    display = document.get("display") or {}
+    lines.append(f"display dataset {display.get('dataset_id')}  commit {document.get('git_commit')}"
+                 f"  git_dirty {str(document.get('git_dirty')).lower()}")
+    specs = {spec.key: spec for spec in map(parse_source, source_arguments)}
+    releases, entries = display.get("releases", {}), display.get("tables", {})
+    files = display.get("files", {})
+    if sorted(specs) != sorted(releases):
+        problems.append(f"releases in the manifest {sorted(releases)} are not the sources given "
+                        f"{sorted(specs)}")
+
+    # every file of the folder is one the manifest names, and the reverse
+    expected = {manifest.MANIFEST_NAME, *(r["descriptor"] for r in releases.values()),
+                *(e["path"] for e in entries.values()), *files}
+    present = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    for name in sorted(present - expected):
+        problems.append(f"{name}: in the folder but not in the manifest")
+    for name in sorted(expected - present):
+        problems.append(f"{name}: in the manifest but not in the folder")
+
+    matched = 0
+    for name, entry in sorted(entries.items()):
+        path = folder / entry["path"]
+        if not path.is_file():
+            continue
+        if sha256_file(path) == entry["sha256"]:
+            matched += 1
+        else:
+            problems.append(f"{entry['path']}: sha256 differs from the manifest")
+    lines.append(f"tables: {len(entries)} in the manifest, {matched} match their sha256")
+    for name, entry in sorted(files.items()):
+        if (folder / name).is_file() and sha256_file(folder / name) != entry["sha256"]:
+            problems.append(f"{name}: sha256 differs from the manifest")
+    images = sorted(name for name in present if name.endswith(".ome.tiff"))
+    if len(images) != document.get("expected_images"):
+        problems.append(f"expected_images is {document.get('expected_images')}, the folder holds "
+                        f"{len(images)}")
+    for text in _strings(document):
+        if _ABSOLUTE.search(text):
+            problems.append(f"the manifest holds an absolute path: {text!r}")
+
+    try:
+        on_disk = manifest.read_tables(
+            folder, {n: e for n, e in entries.items() if (folder / e["path"]).is_file()})
+    except Exception as error:  # an unreadable table is a finding, not a crash
+        problems.append(f"a table could not be read: {error}")
+        on_disk = {}
+    for name, table in sorted(on_disk.items()):
+        entry = entries[name]
+        if table.num_rows != entry["rows"]:
+            problems.append(f"{name}: {table.num_rows} rows, the manifest says {entry['rows']}")
+        if table.column_names != entry["columns"]:
+            problems.append(f"{name}: its columns are not the manifest's")
+
+    found_labels: dict[str, list[str]] = {}
+    for key, release in sorted(releases.items()):
+        if key not in specs or key not in ADAPTERS:
+            continue
+        adapter, spec = ADAPTERS[key], specs[key]
+        lines.append(f"release {key}: {release.get('release_id')}  status {release.get('status')}")
+        if release.get("status") not in manifest.STATUSES:
+            problems.append(f"{key}: status {release.get('status')!r} is not one of the contract's")
+        own = {n: t for n, t in on_disk.items() if entries[n]["release"] == key}
+        try:
+            source = PinnedSource(spec)
+            source.check_pin(adapter.DESCRIPTOR, adapter.DESCRIPTOR_ID_KEY)
+            records = adapter.read_records(source)
+        except ExportError as error:
+            problems.append(str(error))
+            continue
+        lines.append(f"  source descriptor sha256 {spec.descriptor_sha256}: matches the pin")
+        if release.get("descriptor_sha256") != spec.descriptor_sha256:
+            problems.append(f"{key}: the manifest's descriptor_sha256 is not the pin")
+        if release.get("release_id") != spec.release_id:
+            problems.append(f"{key}: the manifest's release_id is not the pinned id")
+        about = folder / str(release.get("descriptor"))
+        if about.is_file() and sha256_file(about) != spec.descriptor_sha256:
+            problems.append(f"{release.get('descriptor')}: not the pinned descriptor, byte for byte")
+        for name in sorted(own):
+            entry = entries[name]
+            if source.sha256(entry["source"]) != entry["source_sha256"]:
+                problems.append(f"{name}: its source {entry['source']} changed since the export")
+        missing = [n for n, e in entries.items() if e["release"] == key and n not in own]
+        if missing:
+            problems.append(f"{key}: table(s) unreadable or absent: {sorted(missing)}")
+            continue
+        try:
+            problems += [f"{key}: {text}" for text in adapter.consistency(own)]
+            found = adapter.totals(own)
+            present_excluded = adapter.excluded_present(own)
+            found_labels.update(adapter.label_sets(own))
+            donors = sorted({d for t in own.values() for d in t["donor"].to_pylist()})
+        except Exception as error:
+            problems.append(f"{key}: the tables could not be totalled: {error!r}")
+            continue
+        if present_excluded:
+            problems.append(f"{key}: centrally excluded donor(s) are in the tables: "
+                            f"{', '.join(present_excluded)}")
+        lines.append(f"  {'total':<24} {'release record':>14} {'exported tables':>16} {'manifest':>12}")
+        for total in TOTALS:
+            listed = (release.get("counts") or {}).get(total)
+            same = found[total] == records[total] == listed
+            shown = f"{listed:,}" if isinstance(listed, int) else "absent"
+            lines.append(f"  {TOTAL_WORDS[total]:<24} {records[total]:>14,} {found[total]:>16,} "
+                         f"{shown:>12}  {'same' if same else 'DIFFERENT'}")
+            if not same:
+                problems.append(f"{key}: {TOTAL_WORDS[total]}: release record {records[total]}, "
+                                f"exported tables {found[total]}, manifest {listed}")
+        for name in sorted(present):
+            stem = Path(name).name
+            if any(re.search(rf"(?<![0-9A-Za-z]){re.escape(d)}(?![0-9A-Za-z])", stem) for d in donors):
+                problems.append(f"{name}: the file name carries a donor id")
+        for name, table in sorted(own.items()):
+            lines.append(f"  {name:<24} {table.num_rows:>10,} rows")
+
+    listed_labels = display.get("label_sets", {})
+    if found_labels and found_labels != listed_labels:
+        problems.append("label_sets in the manifest are not the labels present in the tables")
+    if domain is not None:
+        if display.get("domain") != domain.name:
+            problems.append(f"the manifest names domain {display.get('domain')!r}, not {domain.name}")
+        missing = labels.undeclared(listed_labels, labels.declared_labels(domain))
+        if missing:
+            problems.append(f"labels not declared in {domain.name}: " + "; ".join(missing))
+        else:
+            lines.append(f"labels: {sum(map(len, listed_labels.values()))} in {len(listed_labels)} "
+                         f"sets, all declared in {domain.name}")
+    return lines, problems
+
+
+def command_verify(args) -> int:
+    lines, problems = verify(args.folder, args.source, args.domain, args.allow_dirty)
+    print("\n".join(lines))
+    for problem in problems:
+        print(f"ERROR: {problem}", file=sys.stderr)
+    print("verify: OK" if not problems else f"verify: FAILED ({len(problems)} problem(s))")
+    return 1 if problems else 0
+
+
+# ---------------------------------------------------------------------------------------------
+
+def parser() -> argparse.ArgumentParser:
+    top = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = top.add_subparsers(dest="command", required=True)
+
+    def common(sub, out_required: bool):
+        sub.add_argument("--source", action="append", default=[], metavar="KEY=FOLDER,ID,SHA256",
+                         help="a pinned release; repeat for each")
+        sub.add_argument("--domain", type=Path, help="the domain file that declares every label")
+        sub.add_argument("--out", type=Path, required=out_required,
+                         help="<staging>/<dataset id>/data")
+        sub.add_argument("--allow-undeclared-labels", action="store_true",
+                         help="skip the label check; refused with --production")
+
+    plan = commands.add_parser("plan", help="print what an export would write; writes nothing")
+    common(plan, out_required=False)
+    plan.set_defaults(run=command_plan)
+
+    export = commands.add_parser("export", help="write the dataset into a new folder")
+    common(export, out_required=True)
+    export.add_argument("--dataset-id", required=True)
+    export.add_argument("--status", default=manifest.STATUSES[0], choices=manifest.STATUSES)
+    export.add_argument("--status-note", required=True, help="one sentence: why it has that status")
+    export.add_argument("--viewer-note", required=True, help="the sentence the Viewer tab shows")
+    export.add_argument("--allow-dirty", action="store_true",
+                        help="write git_dirty: true; refused with --production")
+    export.add_argument("--production", action="store_true",
+                        help="refuse every --allow-* flag")
+    export.set_defaults(run=command_export)
+
+    check = commands.add_parser("verify", help="re-hash a written dataset and re-total it")
+    check.add_argument("folder", type=Path)
+    check.add_argument("--source", action="append", default=[], metavar="KEY=FOLDER,ID,SHA256")
+    check.add_argument("--domain", type=Path)
+    check.add_argument("--allow-dirty", action="store_true",
+                       help="do not fail on git_dirty: true (a test export)")
+    check.set_defaults(run=command_verify)
+    return top
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        return args.run(args)
+    except ExportError as error:
+        print(f"export_display_dataset: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
