@@ -274,7 +274,7 @@ under the repo-root `data/development/` — a level above `core/`.
 | `make producers` | prints `docs/PRODUCERS.md` |
 
 `make check`, `make plan`, `make rebuild` and the September layer graph they drove
-(`scripts/senior/build_layers.py`) were removed on 2026-11-16 with the change that first shipped
+(the `build_layers` driver under `scripts/senior`) were removed on 2026-11-16 with the change that first shipped
 the display-dataset exporter. The builders and every data folder stay; where a statement below
 cites `make check`, it records what that target reported on the date given.
 

@@ -88,7 +88,7 @@ them is written against is [`docs/ISLET_LAYERS_SPEC.md`](../docs/ISLET_LAYERS_SP
 `senior/derive_pln_node_membership.py` writes into `pln/` as well; it derives node membership
 geometrically and is upstream of the layer, not a tenth layer.
 
-**The layer graph is gone.** `senior/build_layers.py` -- the driver that declared these nine and
+**The layer graph is gone.** The `build_layers` driver in `senior/` -- the one that declared these nine and
 the `typing/app` artifacts as nodes and owned their order (`--check`, `--plan`, `--run`; `make
 check`, `make plan`, `make rebuild`) -- was removed on 2026-11-16 with the change that first shipped
 the display-dataset exporter. Each builder still runs standalone. Nothing rebuilds the layers in
