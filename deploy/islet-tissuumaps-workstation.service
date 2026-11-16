@@ -1,9 +1,8 @@
 # TissUUmaps tile server for the Islet Explorer Viewer tab -- WORKSTATION ONLY.
 #
-# NOT named islet-tissuumaps.service ON PURPOSE. deploy/islet-tissuumaps.container is a Podman
-# Quadlet unit for the RC PubApps VM, and Quadlet generates `islet-tissuumaps.service` from it.
-# A file of that name in ~/.config/systemd/user/ shadows the generator's output. This workstation
-# has neither podman nor docker, so it needs a native unit -- under a different name.
+# The workstation's own live server, kept at the maintainer's request (2026-09-14). It is not
+# part of any deployment: the PubApps site runs no viewer server (deploy/DEPLOY.md), and the
+# container unit that once carried the name `islet-tissuumaps` was removed on 2026-11-16.
 #
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now islet-tissuumaps-workstation

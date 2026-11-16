@@ -1,6 +1,6 @@
 # Serving both apps locally
 
-`deploy/DEPLOY.md` covers UF RC PubApps. This covers the **local** shiny-server + nginx host, where
+`deploy/DEPLOY.md` covers the dev address on UF RC PubApps. This covers the **local** shiny-server + nginx host, where
 two apps run side by side:
 
 | app | what it is | URL | mounted at |
@@ -68,7 +68,7 @@ means Range is not being served and Avivator will render a blank canvas with no 
   so the app would fall back to Excel and lose the tissue, cell-distance and neighbourhood views;
   `lmerTest` is unavailable, so the Statistics tab's primary test fails.
 - **Sets `ISLET_DOMAIN_CONFIG` only when unset**, so an explicit value still wins. The only change
-  is the unset default: it was `islet_default.yml`, it is now `run20_default.yml`. The testthat
+  is the unset default: it was `islet_default.yml`, it is now `io60_default.yml`. The testthat
   suite sets its domain per test and is unaffected — measured 2026-09-18, `tests/testthat` runs
   737 assertions over 69 `test_that` blocks with one known error, `test-card-registry.R:176`.
 
@@ -91,13 +91,13 @@ one thing this exercise is meant not to do.
 the absolute `/data/islet_layers` (`ieCore::ie_layers_dir()`), which is where the nine layer
 directories actually are on this workstation — 430 MB, `drwxrwxr-x smith6jt`, world-readable
 through a world-traversable `/data`, so uid `shiny` reaches them. A host where that path does not
-exist must set the variable; `deploy/env.sh.example` and `deploy/islet-explorer.service` carry it
-for exactly that reason.
+exist must set the variable. (The September PubApps files that carried it, `deploy/env.sh.example`
+and `deploy/islet-explorer.service`, were removed on 2026-11-16; the PubApps site reads one
+display dataset and no layer directory.)
 
 **Neither variable travels with a clone.** `.Rprofile` is gitignored (`.gitignore:31`), so this
-section describes THIS workstation and nothing else. On any other host the two settings come from
-`deploy/env.sh`, which is also gitignored — its template is `deploy/env.sh.example`, and since
-2026-09-18 the template names both.
+section describes THIS workstation and nothing else. The PubApps container passes its own
+settings (`deploy/DEPLOY.md`); no other host is configured from this repository.
 
 ## Known, not fixed here
 

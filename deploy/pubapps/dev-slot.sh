@@ -21,7 +21,9 @@
 # given after `--` (the first switch passes CODEX's activate-release.sh there, because
 # Senior's unit file does not exist yet). If ANY step of take fails, give runs at once.
 # `give` restores all three from the snapshot, starts CODEX's dev unit again and checks each
-# against the snapshot: files byte for byte, links by target.
+# against the snapshot: files byte for byte, links by target. It also parks Senior's own
+# unit file in Senior's state folder, because two unit files may not publish the dev port
+# (CODEX's activation refuses, and a reboot would start both); the next take puts it back.
 #
 # Production is never touched: any path or unit that is production's is refused.
 # Every path, unit name and the service-manager command is a variable, so the script runs
@@ -53,6 +55,8 @@ held_unit="${codex_unit}${HELD_SUFFIX}"
 landing="${CODEX_DEV_DOCROOT}/index.html"
 alias_dir="${CODEX_DEV_DOCROOT}/islet-explorer"
 snapshot="${SENIOR_STATE_DIR}/snapshot"
+senior_unit="${UNIT_DIR}/${SENIOR_INSTANCE}.container"
+parked_unit="${SENIOR_STATE_DIR}/${SENIOR_INSTANCE}.container.parked"
 probe_link="${CODEX_DEV_DOCROOT}/senior-probe"
 probe_dir="${SENIOR_ROOT}/probe"
 
@@ -105,7 +109,7 @@ EOF
 plan_give() {
   cat <<EOF
 give will, in this order:
-  stop ${SENIOR_INSTANCE}.service
+  stop ${SENIOR_INSTANCE}.service and park its unit file at ${parked_unit}
   restore ${codex_unit}, the three links under ${alias_dir} and ${landing} from ${snapshot}
   start ${CODEX_DEV_INSTANCE}.service if it was running when the address was taken
   check each against the snapshot, then file the snapshot under ${SENIOR_STATE_DIR}/returned-<time>
@@ -116,7 +120,7 @@ do_status() {
   local alias
   if [[ -d "${snapshot}" ]]; then say "holder: SENIOR (snapshot taken $(cat "${snapshot}/taken_at" 2>/dev/null || echo '?'))"
   else say "holder: CODEX (no snapshot in ${SENIOR_STATE_DIR})"; fi
-  for unit in "${codex_unit}" "${held_unit}" "${UNIT_DIR}/${SENIOR_INSTANCE}.container"; do
+  for unit in "${codex_unit}" "${held_unit}" "${senior_unit}" "${parked_unit}"; do
     if [[ -f "${unit}" ]]; then say "unit file present: ${unit} sha256=$(sha256sum < "${unit}" | cut -d' ' -f1)"
     else say "unit file absent:  ${unit}"; fi
   done
@@ -136,6 +140,7 @@ do_give() {
   [[ -d "${snapshot}" ]] || { echo "ERROR: no snapshot in ${SENIOR_STATE_DIR}: Senior does not hold the address; nothing to restore." >&2; return 66; }
   say "giving the dev address back to CODEX"
   "${SYSTEMCTL[@]}" stop "${SENIOR_INSTANCE}.service" || say "note: stopping ${SENIOR_INSTANCE} reported an error (it may never have started)"
+  if [[ -f "${senior_unit}" ]]; then mv -f -- "${senior_unit}" "${parked_unit}"; fi
 
   # 1. the unit file: prefer moving the held file back; fall back to the snapshot copy.
   if [[ -f "${snapshot}/unit.absent" ]]; then
@@ -165,6 +170,7 @@ do_give() {
   if [[ -f "${snapshot}/unit.absent" ]]; then [[ ! -e "${codex_unit}" ]] || { say "CHECK FAILED: unit file should be absent"; failed=1; }
   else cmp -s -- "${snapshot}/unit.container" "${codex_unit}" || { say "CHECK FAILED: unit file differs from the snapshot"; failed=1; }; fi
   [[ ! -e "${held_unit}" ]] || { say "CHECK FAILED: held unit file still present"; failed=1; }
+  [[ ! -e "${senior_unit}" ]] || { say "CHECK FAILED: Senior's unit file is still in the unit folder"; failed=1; }
   while IFS=$'\t' read -r alias target; do
     if [[ "${target}" == ABSENT ]]; then [[ ! -e "${alias_dir}/${alias}" && ! -L "${alias_dir}/${alias}" ]] || { say "CHECK FAILED: link ${alias} should be absent"; failed=1; }
     else [[ "$(readlink -- "${alias_dir}/${alias}" 2>/dev/null)" == "${target}" ]] || { say "CHECK FAILED: link ${alias} target differs"; failed=1; }; fi
@@ -221,7 +227,12 @@ do_take() {
   cp -- "${SENIOR_LANDING_PAGE}" "${landing}.senior-tmp"
   mv -f -- "${landing}.senior-tmp" "${landing}"
   say "start Senior"
-  if ((${#start_command[@]})); then "${start_command[@]}"; else "${SYSTEMCTL[@]}" start "${SENIOR_INSTANCE}.service"; fi
+  if ((${#start_command[@]})); then
+    "${start_command[@]}"
+  else
+    if [[ ! -f "${senior_unit}" && -f "${parked_unit}" ]]; then mv -- "${parked_unit}" "${senior_unit}"; "${SYSTEMCTL[@]}" daemon-reload; fi
+    "${SYSTEMCTL[@]}" start "${SENIOR_INSTANCE}.service"
+  fi
   is_active "${SENIOR_INSTANCE}"
   trap - ERR EXIT
   say "Senior holds the dev address. Hand back with: SENIOR_DEV_SLOT_GO=1 $0 give"

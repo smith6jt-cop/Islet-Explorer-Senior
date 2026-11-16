@@ -1,282 +1,189 @@
-# Deploying Islet Explorer to UF RC PubApps
+# Deploying the Senior app: the one runbook
 
-Public, HTTPS hosting of the Shiny app on UF Research Computing's **PubApps** web service
-(`https://islet-explorer.rc.ufl.edu`). This runbook is the executable companion to the planning
-notes; RC's own docs are the authority for anything RC-side:
-[overview](https://docs.rc.ufl.edu/services/web_hosting/) ·
-[deployment](https://docs.rc.ufl.edu/services/web_hosting/deployment/) ·
-[Shiny](https://docs.rc.ufl.edu/services/web_hosting/shiny/) ·
-[systemd](https://docs.rc.ufl.edu/services/web_hosting/systemd/) ·
-[price list](https://it.ufl.edu/rc/get-started/price-list/).
+The Senior app (`apps/islet`) is served in one place besides the workstation: the dev address
+`https://devislet-explorer.rc.ufl.edu/islet-explorer/`, on the UF Research Computing PubApps
+VM, inside the architecture UFRC built under ticket 83810. Production
+(`islet-explorer.rc.ufl.edu`) is the CODEX app and is never touched from here.
 
-## Model in one paragraph
+Plan of record: `docs/PLAN_2026-11-14_SENIOR_ON_DEVISLET.txt`. Dataset layout:
+`docs/DISPLAY_DATASET.md`. Everything this runbook runs is under `deploy/pubapps/`; the
+release tools themselves are CODEX's, used unmodified as at CODEX commit `ac2fb41`.
 
-RC gives you a RHEL 8 VM (base **2 vCPU / 16 GB / 1 TB `/pubapps/$project`**, rootless **Podman** +
-conda, **no Docker**, **no access to /blue or /orange**). You build a conda env, run the app on an
-**RC-assigned port** via `deploy/run.R` (`shiny::runApp(host="0.0.0.0", port=…)`), and keep it alive
-with **systemd `--user`** + `loginctl enable-linger`. RC's load balancer reverse-proxies the free
-`.rc.ufl.edu` subdomain (+ SSL) to your port. **No shiny-server, no nginx to manage for the app** —
-but the Viewer's OME-TIFFs need HTTP Range serving, which `runApp` can't do, so a small **nginx
-Podman sidecar** serves them.
+**State, 2026-11-16:** nothing has been transferred and nothing on the VM has been changed.
+The workstation rehearsal runs end to end. Every VM step below waits for its gate.
 
-## Scope decisions baked into these files
+## Words
 
-- **AI Assistant: OFF** (`ISLET_ENABLE_AI=FALSE`, the app default) → no UF Navigator API key on the
-  public host. The app is safe to leave fully open.
-- **Viewer: ON**, images hosted on PubApps → requires purchased storage + the nginx sidecar.
-- **Shared code: monorepo-local `apps/R/ieCore`** → deploy the full clone, not an isolated
-  copy of `apps/islet`; `r-yaml` loads the validated islet DOMAIN at startup.
-- **Which dataset: an explicit choice, made in `deploy/env.sh`** (`ISLET_DOMAIN_CONFIG`) and
-  repeated in the unit. It is not a default and must not be left to one. Until 2026-09-18 neither
-  file named it, so a clean checkout got the code fallback — `config/islet_default.yml`, the legacy
-  CODEX domain — because the file that selects the run cohort on the maintainer's workstation,
-  `apps/islet/.Rprofile`, is gitignored and does not travel with a clone. Phase 2's staging and
-  this setting are one decision: stage the domain you are going to name.
-- **Layer artifacts: an explicit path** (`ISLET_LAYERS_DIR`). The code default is the absolute
-  `/data/islet_layers`, which exists on the maintainer's workstation and on no PubApps VM.
+- **Container image** — the scanned package of R and its libraries, registered for CODEX:
+  `sha256:e14329ba52d8…68c2`. Senior uses the same one; no image is built.
+- **App bundle** — the app's code as one sealed folder. **Data release** — the display
+  dataset as one sealed folder. **Descriptor** — the file binding one app bundle, one data
+  release and the image, with its validation record.
+- **Unit** — the service file that starts the container. Senior's is `islet-senior-dev`.
+- **Image links** — the three links in the dev web folder
+  (`local_images`, `images`, `img_data`) that UFRC's web server answers itself.
 
-## What's in this directory
+## What is never done
 
-| File | Purpose |
+- Nothing goes to the VM before the PI / data-owner confirmation and UFRC's answer on the
+  ticket note (`pubapps/TICKET_83810_NOTE_DRAFT.md`; sending it is the maintainer's).
+- No change on the VM without the maintainer's go for that change. `dev-slot.sh` refuses to
+  change anything unless `SENIOR_DEV_SLOT_GO=1` is set.
+- Production's unit, state files, web folder, image links and sign-in file are not touched.
+  `dev-slot.sh` refuses any path or unit that is production's.
+- No second container, process, port, proxy route or sign-in change. No live TissUUmaps
+  server on the VM. No new container image.
+- Only image files go in the image folder. No data file is linked into a web folder.
+- The CODEX repository is never edited; its tools are copied out of it, not changed.
+- Sign-in files are never read into a chat, a log or a repository.
+- At least 7 GiB stays free on the VM's data disk after any transfer. The dev memory cap
+  stays 4 GiB: if the app exceeds it, the app is reduced, the cap is not raised.
+- Nothing is activated on September data or from an uncommitted app.
+
+## Tests
+
+```bash
+bash deploy/pubapps/tests/run.sh
+```
+
+Stubbed service manager and container tool, a stub VM tree; no other host is contacted.
+
+## Workstation rehearsal
+
+Everything here stays on the workstation, in scratch folders outside the repository.
+
+```bash
+P=deploy/pubapps
+SCRATCH=<an empty scratch folder>
+DATA=/data/io60-display/datasets/<dataset id>/data        # written by the exporter
+SCAN=/data/panc_CODEX/Islet-Explorer/tmp/split-pubapps-20261105/runtimes/runtime-v2/attestations
+
+# 1. The throw-away packaging repository. Stops unless the container-input fingerprint
+#    equals the registered one (6f1183ac…).
+$P/assemble-app-source.sh --out $SCRATCH/source --senior-commit <committed app revision> \
+    [--viewer-page <rendered viewer page folder>]
+
+# 2. CODEX's tools, unmodified: app bundle, sealed data release, registered image.
+$P/rehearsal/package-local.sh --project $SCRATCH/project --source-repo $SCRATCH/source \
+    --revision <ASSEMBLY_COMMIT printed above> --data $DATA --scan-dir $SCAN
+
+# 3. Every package call resolves in the image (features that are off: packages-allow.txt).
+$P/rehearsal/check-packages.sh $SCRATCH/project/apps/senior-app-rehearsal
+
+# 4. The app in the exact image, with the mounts and flags of CODEX's run.sh; then the
+#    stand-in for UFRC's web server; then stop both.
+$P/rehearsal/run-local.sh --app-bundle $SCRATCH/project/apps/senior-app-rehearsal \
+    --data $SCRATCH/project/releases/senior-data-rehearsal/data --runtime-dir $SCRATCH/runtime
+$P/rehearsal/run-standin.sh start --scratch $SCRATCH/standin \
+    --data $SCRATCH/project/releases/senior-data-rehearsal/data
+$P/rehearsal/run-standin.sh check --scratch $SCRATCH/standin
+$SCRATCH/source/deploy/verify-deployment.sh --url http://127.0.0.1:3845/islet-explorer/ \
+    --container islet-senior-rehearsal --range-path local_images/range-probe.ome.tiff
+#    app tests and the browser check run against http://127.0.0.1:8845/ here
+$P/rehearsal/run-standin.sh stop --scratch $SCRATCH/standin
+$P/rehearsal/stop-local.sh
+```
+
+The workstation cannot enforce the memory cap (rootless podman on cgroups v1 ignores it;
+`run-local.sh` prints this). The trial under the real 4 GiB cap is a VM step.
+
+## Gates — only the maintainer opens these
+
+| Gate | Blocks |
 |---|---|
-| `environment.yml` | conda/mamba runtime env (source of truth for deps) |
-| `run.R` | app launcher (systemd `ExecStart` runs this) |
-| `env.sh.example` | → copy to `env.sh`, systemd `EnvironmentFile` (no secrets) |
-| `islet-explorer.service` | systemd `--user` unit for the app |
-| `islet-images.container` | Podman Quadlet unit — nginx sidecar for OME-TIFFs |
-| `nginx-images.conf` | Range-capable static config for the sidecar |
-| `install_runtime_R.R` | OPTIONAL — GitHub pkgs (vitessceR/rdeck), only if needed |
-| `build_tissuumaps_image.sh` | OPTIONAL — builds the viewer image from our TissUUmaps fork |
-| `islet-tissuumaps.container` | OPTIONAL — Quadlet unit for the TissUUmaps viewer backend |
-| `tissuumaps.cfg` | OPTIONAL — read-only Flask config for that container |
+| PI / data-owner confirmation of the IO60 display list in writing, and UFRC's answer to the ticket note | every transfer |
+| The read-only inspection: `deploy/pubapps/vm-inspect.sh` run on the VM, output kept | everything on the VM |
+| A go before each VM change: creating Senior's folder, the probe link, the trial run, taking the address, each activation | that change |
+| The maintainer's view of the rehearsal screenshots | the first switch |
+| Allocation `RC83797` after 2026-11-30 | taking the address; staying on the site |
+| The notice relayed to the CODEX session (`pubapps/NOTICE_TO_CODEX_SESSION.md`) | taking the address |
+| A sign-in file for public checks (kept by the maintainer, mode 600) | public checks |
 
-Placeholders to replace everywhere: `<project>` (RC service username / instance),
-`<APP_PORT>` and `<IMG_PORT>` (RC-assigned).
+## First switch
 
----
+On the VM as the service account. `S=/pubapps/maigan/islet-senior`,
+`C=/pubapps/maigan/islet-explorer`. Names in capitals are the ids chosen at packaging.
+The paths, unit names and the private address `10.13.41.21` are CODEX's documented ones;
+the inspection confirms them first.
 
-## Phase 0 — Allocation + support ticket
-
-1. Get a **PA-Instance (PubApps)** allocation (free 3-month Trial to pilot, or **$300/yr**). Add
-   **PA-STORAGE** for the OME-TIFFs — **+2 TB ($280/yr)** recommended (3 TB total, fits all 22 donors)
-   or +1 TB ($140/yr) for the current 15 — and, for concurrency headroom, **+2 PA-CPU ($88/yr)**.
-   Recommended "runs well" ≈ **$668/yr**.
-2. Open an RC support ticket specifying: **public/open** access; suggested domain
-   **`islet-explorer.rc.ufl.edu`**; **two same-origin proxy routes** — `/` → `<APP_PORT>` (with
-   **WebSocket upgrade** — Shiny needs it) and `/local_images/` → `<IMG_PORT>`; the storage bump;
-   developer GatorLink usernames. RC returns the project username, both ports, and DNS/proxy setup.
-
-## Phase 1 — Provision the env (on the VM)
-
-```bash
-# install miniforge/mamba per RC's Shiny doc, then:
-mamba env create -p /pubapps/<project>/prod/conda -f deploy/environment.yml
-/pubapps/<project>/prod/conda/bin/python -c "import anndata; print(anndata.__version__)"   # bridge check
-```
-
-## Phase 2 — Clone + stage data
-
-```bash
-mkdir -p /pubapps/<project>/prod/logs
-git clone <repo-url> /pubapps/<project>/prod/islet-explorer
-cd /pubapps/<project>/prod/islet-explorer
-R CMD INSTALL apps/R/ieCore   # package/install contract check; the app sources this same tree
-```
-Stage data (nothing is in git; PubApps can't see /blue, so copy from the source machine, e.g. via a
-HiPerGator hop or Globus):
-
-**Stage the data root of the domain you named in `deploy/env.sh`, and only that one.** The two
-domains are separate datasets sharing five donors and no vocabulary; staging both invites serving
-one under the other's labels.
-
-- **Run cohort (`config/run20_default.yml`, the value in `env.sh.example`) — 4.6 GB, measured
-  2026-09-18** → `/pubapps/<project>/prod/islet-explorer/data/development/typing/app/`.
-  `../../data/development/typing/app/…` resolves from `apps/islet/`, which is exactly 2 levels
-  below the repo root. It holds `parquet/` (the DuckDB views, 18,384 islets over 20 donors),
-  `cells/`, `donors/`, `gson/`, `json/`, the trajectory `adata_ins_root.h5ad` and the workbooks.
-  The `*.superseded-*.h5ad` files are history and need not travel.
-- **Legacy CODEX cohort (`config/islet_default.yml`) — ~1.9 GB** →
-  `/pubapps/<project>/prod/islet-explorer/data/`: copy `data/app_data/` as a plain directory of
-  real files (it was symlink-based historically; since 2026-08-16 it is a self-contained copy, so
-  there is no symlink layout to preserve). `../../data/app_data/…` resolves the same way.
-
-  > **`data/app_data/cells/` and top-level `data/cells/` are different things.** The former is
-  > 5,214 per-islet CSVs the drill-down reads; the latter is 13 GB of hive-partitioned
-  > `donor_id=…` pipeline output. Same basename, unrelated content — never merge them. This is
-  > why the app keeps the `app_data/` segment rather than reading `data/` flat.
-- **Layer artifacts (430 MB, measured 2026-09-18)** → whatever you set `ISLET_LAYERS_DIR` to,
-  e.g. `/pubapps/<project>/islet_layers/`. Nine directories: `availability`, `compartments`,
-  `distance_profiles`, `grid_composition`, `islet_summary` (143 MB), `pln` (240 MB), `restain`
-  (47 MB), `sections`, `trajectory`. These are stamped with the domain they were built from, and
-  five of the app's nine cards compare the artifact's recorded `source_domain_root` against the
-  active domain root and refuse, by its own named reason, rather than draw (measured 2026-09-18;
-  the exact five and their reasons are listed in `deploy/env.sh.example`). Every artifact carrying
-  that field on 2026-09-18 records the run-cohort root, so they pair with `run20_default.yml`.
-- **OME-TIFFs (~1.2 TB)** → `/pubapps/<project>/islet_ome_tiff/`: Globus-transfer every
-  `<case>.ome.tiff` **and** its `<case>.offsets.json` sidecar.
-
-Whichever domain you staged, do **not** copy the ~113 GB of pipeline scratch (`redsea_scratch/`,
-`cells_redsea/`, top-level `cells/`, `phenotype/`, `restore*`, `singlecell_protein.h5ad`, …) — the
-app never reads it.
-
-## Phase 3 — Configure + start services
-
-```bash
-cd /pubapps/<project>/prod/islet-explorer
-cp deploy/env.sh.example deploy/env.sh && chmod 600 deploy/env.sh
-# edit deploy/env.sh: set <project> and <APP_PORT>, and CONFIRM the two dataset settings --
-#   ISLET_DOMAIN_CONFIG  must name the domain whose data root you staged in Phase 2
-#   ISLET_LAYERS_DIR     must be where you staged the nine layer directories
-# Neither errors when wrong; see the comments in env.sh.example for what each one costs.
-
-mkdir -p ~/.config/systemd/user ~/.config/containers/systemd
-cp deploy/islet-explorer.service ~/.config/systemd/user/
-cp deploy/islet-images.container ~/.config/containers/systemd/
-# edit both copies: set <project>, <APP_PORT>, <IMG_PORT>
-
-loginctl enable-linger "$USER"
-systemctl --user daemon-reload
-systemctl --user enable --now islet-explorer islet-images
-systemctl --user status islet-explorer islet-images
-```
-
-## Phase 4 — Verify
-
-```bash
-# app up:
-curl -s http://localhost:<APP_PORT>/ | head
-# image server honors Range (must be 206 + Accept-Ranges, NOT 200):
-curl -I -H "Range: bytes=0-1" http://localhost:<IMG_PORT>/local_images/115.ome.tiff
-tail -f /pubapps/<project>/prod/logs/app.log      # watch R startup
-
-# THE DATASET IS THE ONE YOU MEANT. 00_00_iecore.R prints one line at startup:
-#   [DOMAIN] Loaded <app.name> from <resolved config path>
-# Read it from the log. A blank ISLET_DOMAIN_CONFIG does not warn -- it falls back.
-grep '^\[DOMAIN\]' /pubapps/<project>/prod/logs/app.log
-
-# The layer root is the one you staged, and is not empty:
-systemctl --user show islet-explorer -p Environment | tr ' ' '\n' | grep ISLET_
-ls "$ISLET_LAYERS_DIR"      # expect the nine directories from Phase 2, none empty
-```
-Then browse `https://islet-explorer.rc.ufl.edu` and exercise each tab:
-**Plot** (DuckDB load; confirm no AI panel) · **Trajectory** (the reticulate→`anndata::read_h5ad`
-check) · **Statistics** (`lmerTest`/`emmeans`) · **Spatial** (DuckDB `tissue`/`cell_distance`) ·
-**Drill-down** (per-islet CSV + GeoJSON) · **Viewer** (Avivator streams a donor's OME-TIFF via Range).
-Change any input and confirm a plot updates → verifies **WebSockets** pass the proxy (if the page is
-inert, WS upgrade isn't enabled — go back to RC).
-
-## Viewer backend — optional TissUUmaps swap
-
-The Viewer defaults to **Avivator** (OME-TIFFs streamed by the nginx sidecar, HTTP Range). To
-swap in **TissUUmaps** — region drawing, GeoJSON import/export, per-cell marker overlays, and
-no Range requirement — do this instead of (not alongside) the `islet-images` sidecar.
-
-The TissUUmaps we run is **our fork, [smith6jt-cop/TissUUmaps](https://github.com/smith6jt-cop/TissUUmaps)**,
-built locally — not the PyPI release or the published `cavenel/tissuumaps` image.
-
-1. **Build a project per donor** on a machine that has the slides + `pyvips`
-   (`pip install "pyvips[binary]"`, or system `libvips` + `pip install pyvips`):
+1. **Inspect.** `vm-inspect.sh` (changes nothing). Check free space against the 7 GiB rule
+   and that the dev unit, its state files and the three image links are as documented.
+2. **Package** on the workstation (the rehearsal's assembly and packaging, with release ids). This gives
+   `apps/APP`, `runtimes/RUNTIME` and `releases/DATA_SOURCE/data`.
+3. **Transfer** (go): create `$S`; copy `apps/APP`, `runtimes/RUNTIME`,
+   `releases/DATA_SOURCE/data`; copy the throw-away repository's `deploy/` to
+   `$S/tooling/releases/ASSEMBLY_COMMIT/deploy` (`T` below) and `deploy/pubapps` to
+   `$S/tooling/senior/SENIOR_COMMIT/pubapps` (`P` below). Measure free space again.
+4. **Seal and register the data** (full hash pass, once):
+   `python3 $T/release-artifacts.py seal-data --project-root $S --source-release DATA_SOURCE --data-schema 1 --expected-images N`,
+   then `register-data --project-root $S --data DATASET --source-release DATA_SOURCE`.
+5. **Probe link** (go): `SENIOR_DEV_SLOT_GO=1 $P/dev-slot.sh probe`; request
+   `/senior-probe/probe.txt` on the dev address with the dev sign-in; then
+   `SENIOR_DEV_SLOT_GO=1 $P/dev-slot.sh probe --remove`. If the web server does not follow
+   the link, stop: Senior's data release then goes under `$C/releases/senior-<name>` and
+   this runbook's `SENIOR_IMAGES_DIR` changes with it.
+6. **Trial run under the real cap** (go). CODEX's dev stays the holder; it is stopped only
+   for the trial and started again whatever happens:
    ```bash
-   for c in 115 6476 6539 …; do
-     python scripts/senior/build_tissuumaps_project.py \
-       --image /pubapps/<project>/islet_ome_tiff/$c.ome.tiff \
-       --out-dir /pubapps/<project>/tissuumaps \
-       --regions data/Islets
-   done
+   systemctl --user stop islet-explorer-dev.service
+   trap 'podman stop islet-senior-trial; systemctl --user start islet-explorer-dev.service' EXIT
+   PROJECT_ROOT=$S APP_BUNDLE=APP DATA_RELEASE=DATASET RUNTIME=RUNTIME \
+     CONTAINER_NAME=islet-senior-trial PORT=3839 MEMORY=4g $T/run.sh > $EVIDENCE/smoke.log 2>&1
    ```
-   `--regions` points at the directory of QuPath exports and picks each donor's file by case
-   id (`.gz` included); the scale into full-res pixels is derived from the two pixel sizes and
-   then checked against the image bounds, so watch for a `WARNING` on the `regions:` line.
-   Idempotent — a killed run resumes, and channels extracted by older code or different
-   settings are detected and redone automatically (no `--force` needed). Check the printed
-   `channels:` line for the real disk ratio before doing all 22, and verify one donor visually
-   (`--keep`) first: the layers are **8-bit** proxies of the 16-bit data.
-2. **Ask RC for a third proxy route**: `/tissuumaps/` → `<TM_PORT>` (same origin as the app).
-3. **Build the image from the fork** — there is no registry to pull it from, so this must
-   succeed before the unit will start:
+   Pass: first response within 120 s; memory at most 3.2 GiB after three sessions; no
+   out-of-memory event. A failure ends here with CODEX's dev running again.
+7. **Descriptor.** `resolve-candidate > $EVIDENCE/candidate.env`; then
+   `$P/write-validation.py --candidate-env … --change-kind data --check app_tests=pass:… --check smoke=pass:… --check scientific=pass:… --source $S/apps/APP/app/senior-source.json --data-manifest $S/releases/DATA_SOURCE/data/manifest.json --output $EVIDENCE/validation.json`;
+   then the tools' `assemble --release RELEASE … --change-kind data --validation …` and
+   `verify --release-dir $S/releases/RELEASE`.
+8. **Take the address and activate** (go). One command; if any step fails, the address goes
+   back to CODEX at once:
    ```bash
-   bash deploy/build_tissuumaps_image.sh          # ~10-20 min cold: compiles openslide 3.4.1
-   # TISSUUMAPS_REF=<sha> pins a commit; the script also tags islet-tissuumaps:<short-sha>
+   SENIOR_IMAGES_DIR=$S/releases/DATA_SOURCE/data/images SENIOR_DEV_SLOT_GO=1 \
+   $P/dev-slot.sh take -- $T/activate-release.sh --project-root $S --release RELEASE \
+     --instance islet-senior-dev --port 3839 --memory 4g --publish-address 10.13.41.21
    ```
-4. **Start the service:**
-   ```bash
-   cp deploy/islet-tissuumaps.container ~/.config/containers/systemd/   # edit <project>/<TM_PORT>
-   systemctl --user daemon-reload && systemctl --user enable --now islet-tissuumaps
-   curl -s -o /dev/null -w '%{http_code}\n' http://localhost:<TM_PORT>/ping     # -> 200
-   ```
-5. **Flip the app** in `deploy/env.sh`: `ISLET_VIEWER_BACKEND=tissuumaps`,
-   `TISSUUMAPS_URL=/tissuumaps`, `TISSUUMAPS_PROJECT_DIR=/pubapps/<project>/tissuumaps`, then
-   `systemctl --user restart islet-explorer`.
+9. **Check.** `$T/verify-deployment.sh --url http://10.13.41.21:3839/islet-explorer/ --container islet-senior-dev --publish-address 10.13.41.21 --range-path local_images/range-probe.ome.tiff`;
+   the public address with and without sign-in; `vm-inspect.sh` again: production's unit
+   hash, state, links and container unchanged.
+10. **Hand back and take again once, timed.** `time SENIOR_DEV_SLOT_GO=1 $P/dev-slot.sh give`,
+    check CODEX's dev, then `dev-slot.sh take` again (no command after it: Senior's unit
+    now exists).
 
-`deploy/tissuumaps.cfg` sets `READ_ONLY = True` and the volume is mounted `:ro` — required,
-because the Flask app otherwise exposes a **writable file browser** over its slide directory.
-Users can still draw regions in the browser and download the GeoJSON. Rationale and the
-verified findings: [`docs/tissuumaps_evaluation.md`](../docs/tissuumaps_evaluation.md).
+Order differs from the plan's sentence in one place: the trial run comes before taking the
+address, not after, because the descriptor needs the trial's evidence before activation,
+and the address stays CODEX's until the trial has passed.
 
-**Updating the viewer** is manual by design: a locally-built image never auto-updates. To pick
-up new fork commits, re-run `deploy/build_tissuumaps_image.sh` and
-`systemctl --user restart islet-tissuumaps`.
+## Updates
 
-## Operating notes
+Senior holds the address; each is a new id, never an edit of a published folder.
 
-- **Update the app:** `git -C /pubapps/<project>/prod/islet-explorer pull && systemctl --user restart islet-explorer`.
-- **Reboot:** RC does not auto-start pubapps services on VM reboot — after one, `systemctl --user start islet-explorer islet-images`.
-- **Logs:** app → `/pubapps/<project>/prod/logs/app.log`; sidecar → `podman logs islet-images`.
-- **Local dev keeps the AI tab:** run with `ISLET_ENABLE_AI=TRUE`.
-- **Security:** the previously-committed-on-disk UF Navigator key (`apps/islet/.Renviron`) should be
-  **rotated/revoked** — it isn't used on the public host (AI off), but the old key is compromised.
-- **Data sensitivity:** the app is fully open; if any data is unpublished/sensitive, ask RC to gate the
-  `/` route behind **GatorLink SSO** (a ticket toggle).
+- **App only.** Assemble and package a new `APP`; transfer `apps/APP`; smoke; validation with
+  `--change-kind app`; `assemble … --base-release PREVIOUS_RELEASE`; then (go)
+  `$T/activate-release.sh --project-root $S --release RELEASE --instance islet-senior-dev --port 3839 --memory 4g --publish-address 10.13.41.21`.
+  A failed activation restores Senior's previous unit by itself.
+- **Data.** New `DATA_SOURCE`: transfer, `seal-data`, `register-data`; `--change-kind data`.
+  Activate with `--docroot $C/dev/html` added, so the three image links follow the new data
+  release (and go back if activation fails). The snapshot still holds CODEX's own targets.
+  A later data release may reuse the previous one's image files through hard links.
+- **Back one release.** `$T/rollback-release.sh --project-root $S --instance islet-senior-dev`.
 
----
+## Hand-back
 
-## Local workstation: two apps intended to be served side by side (2026-08-16)
-
-> **Status 2026-09-02.** The publication build moved to `/data/panc_CODEX/Islet-Explorer`, so the
-> `islet-explorer` symlink below and the nginx `local_images` alias both dangle, and the
-> `islet-explorer-merged` entry was never created: shiny-server currently serves no Islet Explorer.
-> Repointing is a root action and a maintainer decision; nothing in this repo does it.
-
-This workstation is intended to serve **two** builds through shiny-server, deliberately, and they
-must not be conflated.
-
-| Path | Points at | Purpose | State |
-|---|---|---|---|
-| `/srv/shiny-server/islet-explorer` | `~/panc_CODEX/Islet-Explorer/app/shiny_app` | **Publication-linked build. Do not repoint or retire it.** | dangling after the source moved to `/data/panc_CODEX/Islet-Explorer` |
-| `/srv/shiny-server/islet-explorer-merged` | `~/IO60panc2nd/Islet-Explorer-Senior/apps/islet` | The merged monorepo app (this repo) | **not created yet** |
-
-**Checked 2026-08-20:** `/srv/shiny-server/` contained only `index.html`, `islet-explorer` and
-`sample-apps`. The second entry had not been made. The 2026-09-02 status above supersedes the
-earlier claim that the first entry was live.
-
-The two have **separate data roots** and neither reads the other's: the publication build reads
-`~/panc_CODEX/Islet-Explorer/data/`, the merged build reads
-`~/IO60panc2nd/Islet-Explorer-Senior/data/app_data/`. They are copies, not symlinks, so work on
-one cannot perturb the other.
-
-Creating the second entry needs root (the directory is root-owned), so it is **not** done by any
-script in this repo:
+At any time, one command; Senior's files stay in its folder:
 
 ```bash
-sudo ln -sfn /home/smith6jt/IO60panc2nd/Islet-Explorer-Senior/apps/islet \
-             /srv/shiny-server/islet-explorer-merged
-sudo systemctl restart shiny-server
+SENIOR_DEV_SLOT_GO=1 $P/dev-slot.sh give      # then: $P/dev-slot.sh status
 ```
 
-Then set `IMAGE_BASE_URL` in `apps/islet/.Renviron` for the Viewer — that file is gitignored and
-does not travel with a clone. Optional: `SHOW_INFLAMMATION_TAB=1` to surface the Inflammation tab,
-`ISLET_ENABLE_AI=TRUE` for the AI panel (keep it off on anything public — it needs a UF Navigator
-key).
+It stops Senior's unit and parks its unit file in Senior's state folder (two unit files may
+not publish the dev port), restores CODEX's dev unit file, the three image links and the
+landing page from the snapshot, starts CODEX's dev unit and checks each against the
+snapshot. If a check fails it says which, keeps the snapshot, and can be run again.
 
-Verified 2026-08-16, against the CODEX domain and the state of the app on that date: the merged
-app boots against the staged data (DuckDB views registered, mirai pool up, 10,736 islet spatial
-records, 59 channels, 15 viewer images), serves HTTP 200, and renders all five tabs it had then.
-That tab count is no longer current — `app.R` now registers nine `nav_panel_hidden` panels (Plot,
-Trajectory, Statistics, Spatial, Neighborhoods, CrossModal, LymphNode, Viewer, plus Inflammation
-behind `SHOW_INFLAMMATION_TAB=1`) and `tests/tab_smoke.R` drives eight of them. Nothing above has
-been re-verified against the run cohort; treat the 2026-08-16 line as history, not as a current
-check. Run it directly with:
+## The workstation's own viewer server
 
-```bash
-cd apps/islet && Rscript -e 'shiny::runApp(".", port = 7788)'
-```
+The workstation keeps a live TissUUmaps server for local work
+(`deploy/islet-tissuumaps-workstation.service`, `deploy/tissuumaps.cfg`, and the local
+web-server notes in `deploy/local/`). It is not part of any deployment, and production code
+cannot start one.

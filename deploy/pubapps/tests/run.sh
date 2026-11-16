@@ -24,7 +24,7 @@ new_vm() {  # a fresh copy of the stub VM; sets the environment dev-slot.sh read
   unset CODEX_DEV_DOCROOT SENIOR_INSTANCE CODEX_DEV_INSTANCE SENIOR_STATE_DIR STUB_FAIL SENIOR_DEV_SLOT_GO
   mkdir -p "${STUB_SYSTEMD_STATE}" "${SENIOR_IMAGES_DIR}"
   echo "stub senior image" > "${SENIOR_IMAGES_DIR}/senior-image.txt"
-  printf '[Container]\nContainerName=islet-senior-dev\n' > "${UNIT_DIR}/islet-senior-dev.container"
+  printf '[Container]\nContainerName=islet-senior-dev\nPublishPort=10.13.41.21:3839:3838\n' > "${UNIT_DIR}/islet-senior-dev.container"
   : > "${STUB_SYSTEMD_STATE}/islet-explorer-dev.service.active"
   : > "${STUB_SYSTEMD_STATE}/islet-explorer.service.active"
   codex_area() { state "${CODEX_ROOT}" "${UNIT_DIR}"; ls "${STUB_SYSTEMD_STATE}"; }
@@ -78,6 +78,13 @@ t_take_give() {
   [[ ! -e "${SENIOR_ROOT}/runtime/dev-slot/snapshot" && -n "$(ls -d "${SENIOR_ROOT}"/runtime/dev-slot/returned-* 2>/dev/null)" ]] || { echo "snapshot not filed"; return 1; }
   [[ "$(slot status)" == *"holder: CODEX"* ]] || { echo "status does not name CODEX"; return 1; }
   SENIOR_DEV_SLOT_GO=1 slot give; [[ $? -eq 71 ]] || { echo "give without a snapshot should fail"; return 1; }
+  # Senior's unit file is parked outside the unit folder, and the next take puts it back.
+  [[ ! -e "${UNIT_DIR}/islet-senior-dev.container" && -f "${SENIOR_ROOT}/runtime/dev-slot/islet-senior-dev.container.parked" ]] || { echo "Senior's unit file was not parked"; return 1; }
+  ! grep -l 'PublishPort=.*:3839:' "${UNIT_DIR}"/*.container | grep -v 'islet-explorer-dev.container$' || { echo "another unit file still publishes the dev port"; return 1; }
+  SENIOR_DEV_SLOT_GO=1 slot take || { echo "second take (parked unit) failed"; return 1; }
+  [[ -f "${UNIT_DIR}/islet-senior-dev.container" && -e "${STUB_SYSTEMD_STATE}/islet-senior-dev.service.active" ]] || { echo "parked unit not restored"; return 1; }
+  SENIOR_DEV_SLOT_GO=1 slot give || return 1
+  [[ "$(codex_area | grep -v 'islet-senior-dev')" == "$(echo "${before}" | grep -v 'islet-senior-dev')" ]] || { echo "CODEX's dev area differs after the second give"; return 1; }
 }
 check "take then give restores unit, links and landing page byte for byte" t_take_give
 
