@@ -272,6 +272,7 @@ def test_cli_honors_layer_root_environment(source, tmp_path, monkeypatch):
     assert (tmp_path / "env_layers/islet_summary/islets.parquet").is_file()
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_card_renders_sizes_before_composition_and_keeps_donors_separate(source, tmp_path):
     rscript = Path("/opt/R/4.5.1/bin/Rscript")
     if not rscript.exists():

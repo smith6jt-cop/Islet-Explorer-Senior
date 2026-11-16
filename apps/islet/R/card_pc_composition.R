@@ -21,14 +21,14 @@ card_pc_composition_ui <- function(ns, card) {
         ie_field("Level", ie_segmented(ns("pc_composition_level"), choices))),
     uiOutput(ns("pc_composition_denominator")),
     plotlyOutput(ns("pc_composition_plot"), height = "auto"),
-    notes = list(
+    notes = ie_explain(label = "How to read this card", lapply(list(
       domain_glossary("donor_unit"),
       paste("Each panel has its own scale, starting at zero. A cross on the baseline is a proportion",
             "the release records as unavailable for that donor, with the reason in the hover text; it",
             "is not a zero. An open circle is a measurement the release records as not comparable",
             "across donors."),
       domain_glossary("admitted_cell")
-    )
+    ), tags$p))
   )
 }
 

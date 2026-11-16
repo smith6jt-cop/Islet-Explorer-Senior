@@ -125,7 +125,7 @@ card_pc_composition_by_donor_ui <- function(ns, card) {
                          selected = pc_composition_default_include("core", classes))),
     uiOutput(ns("pc_composition_by_donor_sub")),
     plotlyOutput(ns("pc_composition_by_donor_plot"), height = "540px"),
-    notes = list(
+    notes = ie_explain(label = "How to read this card", lapply(list(
       paste("Each bar is one donor: the proportion of each ticked class among the cells of the",
             "donor's islets, pooled over the islets, so a large islet counts for more cells. The",
             "squares above the bars give each donor's status."),
@@ -136,7 +136,7 @@ card_pc_composition_by_donor_ui <- function(ns, card) {
       paste("The CSV holds the plotted rows: cells and total_cells are the release's counts,",
             "proportion is the percentage of all cells in the region, proportion_selected the",
             "plotted percentage of the ticked classes.")
-    )
+    ), tags$p))
   )
 }
 

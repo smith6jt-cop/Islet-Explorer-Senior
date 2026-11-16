@@ -12,12 +12,12 @@ card_pc_islet_immune_density_ui <- function(ns, card) {
     card, ns,
     uiOutput(ns("pc_islet_immune_density_sub")),
     plotlyOutput(ns("pc_islet_immune_density_plot"), height = "640px"),
-    notes = list(
+    notes = ie_explain(label = "How to read this card", lapply(list(
       domain_glossary("immune_density"),
       domain_glossary("measured_zero"),
       domain_glossary("peri_islet_expansion"),
       domain_glossary("donor_unit")
-    )
+    ), tags$p))
   )
 }
 

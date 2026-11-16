@@ -78,7 +78,8 @@ ie_release_stamp <- function(p, key, below = 62) {
   )))
 }
 
-#' The frame every card shares: title, release chip, optional CSV button, body, footnotes.
+#' The frame every card shares: title, release chip, optional CSV button, body, and the
+#' standing explanation, collapsed (`notes` is an ie_explain() tag).
 ie_card <- function(card, ns, ..., notes = NULL, csv = TRUE) {
   div(
     class = "ie-card", `data-card-id` = card$id,
@@ -89,7 +90,7 @@ ie_card <- function(card, ns, ..., notes = NULL, csv = TRUE) {
                                       class = "btn-sm btn-outline-secondary")
     ),
     ...,
-    if (length(notes)) div(class = "ie-card-notes", lapply(notes, tags$p))
+    if (!is.null(notes)) div(class = "ie-card-notes", notes)
   )
 }
 

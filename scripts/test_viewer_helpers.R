@@ -6,7 +6,7 @@
 # startup code or registering Shiny resource paths. Availability is base R too.
 helpers <- new.env(parent = globalenv())
 sys.source("apps/R/ieCore/R/ie_availability.R", envir = helpers)
-for (e in parse("apps/islet/R/viewer_helpers.R")) {
+for (e in parse("apps/islet/legacy/R/viewer_helpers.R")) {
   if (is.call(e) && identical(e[[1]], as.name("<-")) &&
       is.call(e[[3]]) && identical(e[[3]][[1]], as.name("function"))) {
     eval(e, envir = helpers)
