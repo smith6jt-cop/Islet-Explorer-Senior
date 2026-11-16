@@ -28,7 +28,7 @@
 #   - active state in pure CSS, so switching tabs costs no re-render, no custom
 #     message handler and no actionButton counter bookkeeping
 #
-#   railUI("rail", IE_PIPELINE, IE_REFERENCE)
+#   railUI("rail", ie_rail_groups())
 #   railServer("rail", "tabs")   # keeps navset_hidden in sync
 # ---------------------------------------------------------------------------
 
@@ -56,16 +56,14 @@ rail_row <- function(group, key, selected = FALSE, num = NULL,
   )
 }
 
-# rail_heading() removed with the two section headings it drew.
-
-#' @param pipeline,reference lists of `list(key, label, sub)`.
+#' @param groups list of `list(label, items)`; each item is `list(key, label, sub)`.
 #'   `key` is the value the navset receives, so it must match a
-#'   `nav_panel_hidden()` value exactly.
-railUI <- function(id, pipeline, reference = list(),
-                   brand = "Islet Explorer", logo = "logo.png",
+#'   `nav_panel_hidden()` value exactly. Groups come from ie_rail_groups(), which
+#'   has already dropped a group with no tab.
+railUI <- function(id, groups, brand = "Islet Explorer", logo = "logo.png",
                    meta = NULL, help = NULL, footer = NULL) {
   ns <- NS(id)
-  first <- pipeline[[1]]$key
+  first <- groups[[1]]$items[[1]]$key
 
   tags$nav(
     class = "ie-rail",
@@ -79,41 +77,36 @@ railUI <- function(id, pipeline, reference = list(),
           tags$img(class = "ie-brandlogo", src = logo, alt = paste(brand, "logo"))
         else div(class = "ie-brandtext", brand)
       ),
-      if (!is.null(meta)) div(class = "ie-rail-meta", HTML(meta))
+      if (!is.null(meta)) div(class = "ie-rail-meta", meta)
     ),
 
-    # A single radio group spans BOTH sections, so exactly one row is ever lit
-    # -- the Viewer is a destination like any other, it is only grouped apart.
+    # A single radio group spans every rail group, so exactly one row is ever lit.
+    # The headings say which modality a destination reads: PhenoCycler, Xenium,
+    # Both, Images.
     div(
       id = ns("tab"), class = "shiny-input-radiogroup",
-      role = "radiogroup", `aria-label` = "Analysis pipeline",
-
-      # No section headings. "Analysis pipeline" and "The images themselves"
-      # labelled two groups that the divider already separates.
-      lapply(pipeline, function(it) {
-        rail_row(ns("tab"), it$key, identical(it$key, first),
-                 label = it$label, sub = it$sub)
-      }),
-
-      if (length(reference)) tagList(
-        div(class = "ie-rail-divider"),
-        lapply(reference, function(it) {
-          rail_row(ns("tab"), it$key, FALSE, label = it$label, sub = it$sub)
-        })
-      )
+      role = "radiogroup", `aria-label` = "Destinations",
+      lapply(seq_along(groups), function(i) {
+        group <- groups[[i]]
+        tagList(
+          if (i > 1L) div(class = "ie-rail-divider"),
+          div(class = "ie-rail-heading", group$label),
+          lapply(group$items, function(it) {
+            rail_row(ns("tab"), it$key, identical(it$key, first), label = it$label, sub = it$sub)
+          })
+        )
+      })
     ),
 
     # Help behind a single "?" -- a native <details>, so it opens and closes with
-    # no JS and no state to keep. It was a labelled section taking four lines of
-    # rail for something read once.
+    # no JS and no state to keep.
     if (!is.null(help)) tags$details(
       class = "ie-rail-helpmenu",
       tags$summary(class = "ie-rail-helpbtn", title = "Help", "?"),
       div(class = "ie-rail-help", help)
     ),
 
-    # Pinned to the BOTTOM of the rail by `margin-top: auto` on .ie-rail-footer,
-    # so it sits in the lower left whatever is above it.
+    # Pinned to the BOTTOM of the rail by `margin-top: auto` on .ie-rail-footer.
     if (!is.null(footer)) div(class = "ie-rail-footer", footer)
   )
 }

@@ -1,0 +1,95 @@
+# The rail and every card, declared once.
+#
+# A card names the tables it reads. A card appears only when the dataset holds all of them;
+# a tab appears only when it has a card; a rail group appears only when it has a tab. Nothing
+# is shown on data the dataset does not hold, and nothing here names a release or a donor.
+
+IE_RAIL_GROUPS <- list(
+  list(key = "phenocycler", label = "PhenoCycler"),
+  list(key = "xenium",      label = "Xenium"),
+  list(key = "both",        label = "Both"),
+  list(key = "images",      label = "Images")
+)
+
+# `always = TRUE`: the tab is a destination even with no card (the Viewer says what it lacks).
+IE_TABS <- list(
+  list(key = "Cohort",        group = "phenocycler", label = "Cohort",
+       sub = "Donors · composition · islets"),
+  list(key = "Plot",          group = "phenocycler", label = "Plot",
+       sub = "Islet measures"),
+  list(key = "Trajectory",    group = "phenocycler", label = "Trajectory",
+       sub = "Each donor's own graph"),
+  list(key = "Spatial",       group = "phenocycler", label = "Spatial",
+       sub = "Tissue map · objects"),
+  list(key = "Neighborhoods", group = "phenocycler", label = "Neighborhoods",
+       sub = "Around islets"),
+  list(key = "Xenium",        group = "xenium",      label = "Xenium",
+       sub = "RNA typing · sections"),
+  list(key = "Both",          group = "both",        label = "Both",
+       sub = "PhenoCycler beside Xenium"),
+  list(key = "Viewer",        group = "images",      label = "Viewer",
+       sub = "The images at full resolution", always = TRUE)
+)
+
+# id        -> card_<id>_ui(ns, card) and card_<id>_server(input, output, session, card, ctx)
+# release   -> the manifest release the card names on its chip, CSV and figure
+# requires  -> the dataset tables the card reads
+# unit      -> what one plotted mark is
+IE_CARDS <- list(
+  list(id = "pc_composition", tab = "Cohort", title = "Composition",
+       release = "phenocycler", requires = c("pc_donors", "pc_donor_composition"),
+       unit = "donor"),
+  list(id = "pc_islet_immune_density", tab = "Cohort", title = "Islet immune density",
+       release = "phenocycler", requires = c("pc_donors", "pc_islets"),
+       unit = "islet, per donor"),
+  list(id = "pc_composition_by_donor", tab = "Cohort", title = "Composition By Donor",
+       release = "phenocycler", requires = c("pc_donors", "pc_islet_composition"),
+       unit = "donor")
+)
+
+.ie_registry_check <- function() {
+  ids <- vapply(IE_CARDS, `[[`, "", "id")
+  tabs <- vapply(IE_TABS, `[[`, "", "key")
+  groups <- vapply(IE_RAIL_GROUPS, `[[`, "", "key")
+  stopifnot(
+    "card ids must be unique" = !anyDuplicated(ids),
+    "tab keys must be unique" = !anyDuplicated(tabs),
+    "every card names a declared tab" = all(vapply(IE_CARDS, `[[`, "", "tab") %in% tabs),
+    "every tab names a declared rail group" = all(vapply(IE_TABS, `[[`, "", "group") %in% groups)
+  )
+  for (card in IE_CARDS) {
+    for (suffix in c("_ui", "_server")) {
+      fn <- paste0("card_", card$id, suffix)
+      if (!exists(fn, mode = "function")) stop("card registry: ", fn, "() is not defined", call. = FALSE)
+    }
+  }
+  invisible(TRUE)
+}
+
+#' Cards whose tables the dataset holds, optionally for one tab.
+ie_cards_available <- function(tab = NULL) {
+  cards <- Filter(function(card) ie_release_has(card$requires), IE_CARDS)
+  if (!is.null(tab)) cards <- Filter(function(card) identical(card$tab, tab), cards)
+  cards
+}
+
+#' Tabs to show: those with an available card, and those declared `always`.
+ie_tabs_available <- function() {
+  with_cards <- unique(vapply(ie_cards_available(), `[[`, "", "tab"))
+  Filter(function(tab) tab$key %in% with_cards || isTRUE(tab$always), IE_TABS)
+}
+
+#' Rail groups with their tabs, empty groups dropped.
+ie_rail_groups <- function() {
+  tabs <- ie_tabs_available()
+  groups <- lapply(IE_RAIL_GROUPS, function(group) {
+    group$items <- Filter(function(tab) identical(tab$group, group$key), tabs)
+    group
+  })
+  Filter(function(group) length(group$items) > 0L, groups)
+}
+
+#' The releases a tab's cards read, in card order.
+ie_tab_release_keys <- function(tab) {
+  unique(vapply(ie_cards_available(tab), `[[`, "", "release"))
+}

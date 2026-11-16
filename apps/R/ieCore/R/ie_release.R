@@ -1,0 +1,236 @@
+# The display dataset: the one folder every card reads (contract: docs/DISPLAY_DATASET.md).
+#
+# Start-up stops rather than falling back. A missing manifest, a table that is not where the
+# manifest says, a label the domain file does not declare: each is an error with one line
+# saying which. Nothing here searches for a second place to read from.
+
+# ---- the environment the container passes ----------------------------------
+
+# The variables the container's worker hands to R (CODEX deploy/r-worker.py, ALLOWED). In
+# production nothing else is read: a variable outside this list returns its default without
+# the environment being consulted. apps/islet/tests/testthat/test-release-startup.R holds the
+# app to it: no file under apps/islet/R or apps/R/ieCore/R may read the environment directly.
+IE_ENV_ALLOWED <- c(
+  "ISLET_RELEASE", "ISLET_RUNTIME_MODE", "ISLET_DATA_ROOT", "ISLET_DATA_SCHEMA",
+  "LOCAL_IMAGE_ROOT", "RETICULATE_PYTHON", "PYTHONNOUSERSITE", "ISLET_ENABLE_AI",
+  "SHOW_STATISTICS_TAB", "SHOW_INFLAMMATION_TAB", "DEBUG_CREDENTIALS", "VIEWER_DEBUG",
+  "TMPDIR", "R_USER", "XDG_CACHE_HOME", "MPLCONFIGDIR", "NUMBA_CACHE_DIR",
+  "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+  "ISLET_DUCKDB_THREADS", "ISLET_DUCKDB_MEMORY_LIMIT", "ISLET_DUCKDB_TEMP_DIR",
+  "ISLET_VERIFY_RELEASE_HASHES"
+)
+
+.ie_getenv <- function(name, unset = "") base::Sys.getenv(name, unset = unset)
+
+#' TRUE when the container says this is production.
+ie_is_production <- function() {
+  identical(tolower(trimws(.ie_getenv("ISLET_RUNTIME_MODE", "development"))), "production")
+}
+
+#' Read one environment variable. In production only the container's list is read.
+ie_env <- function(name, default = "") {
+  if (length(name) != 1L || is.na(name) || !nzchar(name)) {
+    stop("ie_env(): name must be one non-empty string", call. = FALSE)
+  }
+  if (ie_is_production() && !(name %in% IE_ENV_ALLOWED)) return(default)
+  .ie_getenv(name, unset = default)
+}
+
+ie_flag <- function(name, default = "0") {
+  tolower(trimws(ie_env(name, default))) %in% c("1", "true", "yes", "on")
+}
+
+# ---- reading and checking the manifest -------------------------------------
+
+.ie_release_state <- new.env(parent = emptyenv())
+
+.ie_release_stop <- function(...) stop("Display dataset: ", ..., call. = FALSE)
+
+.ie_safe_relative <- function(path) {
+  is.character(path) && length(path) == 1L && !is.na(path) && nzchar(path) &&
+    !startsWith(path, "/") && !grepl("\\\\", path) &&
+    !any(strsplit(path, "/", fixed = TRUE)[[1]] %in% c("", ".", ".."))
+}
+
+.ie_sha256 <- function(path) {
+  if (exists("sha256sum", envir = asNamespace("tools"), inherits = FALSE)) {
+    return(unname(get("sha256sum", envir = asNamespace("tools"))(path)))
+  }
+  if (requireNamespace("digest", quietly = TRUE)) {
+    return(digest::digest(path, algo = "sha256", file = TRUE))
+  }
+  .ie_release_stop("no SHA-256 implementation available to check ", basename(path))
+}
+
+IE_RELEASE_STATUSES <- c("provisional", "candidate", "accepted")
+
+#' Read `<data_root>/manifest.json` and check it against the contract.
+#'
+#' @param data_root the folder the container mounts as `$ISLET_DATA_ROOT`
+#' @param verify_hashes re-hash every table against the manifest (slow on large tables)
+#' @return the manifest's `display` block, with `root`, `git_commit` and resolved table paths
+ie_release_read <- function(data_root, verify_hashes = FALSE) {
+  if (length(data_root) != 1L || is.na(data_root) || !nzchar(data_root)) {
+    .ie_release_stop("ISLET_DATA_ROOT is not set; the app reads one display dataset and has no other source")
+  }
+  if (!dir.exists(data_root)) .ie_release_stop("data folder not found: ", data_root)
+  root <- normalizePath(data_root, mustWork = TRUE)
+  manifest_path <- file.path(root, "manifest.json")
+  if (!file.exists(manifest_path)) .ie_release_stop("manifest.json not found in ", root)
+  manifest <- tryCatch(
+    jsonlite::fromJSON(manifest_path, simplifyVector = FALSE),
+    error = function(e) .ie_release_stop("manifest.json is not valid JSON")
+  )
+  display <- manifest$display
+  if (!is.list(display) || !identical(display$schema, "senior.display/1")) {
+    .ie_release_stop("manifest.json does not carry a senior.display/1 block")
+  }
+  for (field in c("dataset_id", "domain")) {
+    value <- display[[field]]
+    if (!is.character(value) || length(value) != 1L || !nzchar(value)) {
+      .ie_release_stop("manifest field display.", field, " is missing")
+    }
+  }
+  if (!grepl("^[A-Za-z0-9][A-Za-z0-9._-]*[.]yml$", display$domain)) {
+    .ie_release_stop("display.domain must be a plain file name ending in .yml")
+  }
+  releases <- display$releases
+  if (!is.list(releases) || !length(releases) || is.null(names(releases))) {
+    .ie_release_stop("manifest names no release")
+  }
+  for (key in names(releases)) {
+    release <- releases[[key]]
+    for (field in c("release_id", "modality", "status", "descriptor_sha256")) {
+      if (!is.character(release[[field]]) || !nzchar(release[[field]])) {
+        .ie_release_stop("release '", key, "' has no ", field)
+      }
+    }
+    if (!(release$status %in% IE_RELEASE_STATUSES)) {
+      .ie_release_stop("release '", key, "' has an unknown status: ", release$status)
+    }
+  }
+  tables <- display$tables
+  if (!is.list(tables) || !length(tables) || is.null(names(tables))) {
+    .ie_release_stop("manifest lists no table")
+  }
+  for (name in names(tables)) {
+    entry <- tables[[name]]
+    if (!.ie_safe_relative(entry$path)) .ie_release_stop("table '", name, "' has an unsafe path")
+    if (is.null(entry$release) || !(entry$release %in% names(releases))) {
+      .ie_release_stop("table '", name, "' names a release the manifest does not hold")
+    }
+    full <- file.path(root, entry$path)
+    if (!file.exists(full)) .ie_release_stop("table '", name, "' is missing: ", entry$path)
+    resolved <- normalizePath(full, mustWork = TRUE)
+    if (!startsWith(resolved, paste0(root, .Platform$file.sep))) {
+      .ie_release_stop("table '", name, "' resolves outside the data folder")
+    }
+    if (isTRUE(verify_hashes) && !identical(.ie_sha256(resolved), entry$sha256)) {
+      .ie_release_stop("table '", name, "' does not match the hash in the manifest")
+    }
+    tables[[name]]$full_path <- resolved
+  }
+  display$tables <- tables
+  display$root <- root
+  display$git_commit <- manifest$git_commit
+  display
+}
+
+#' Every label the dataset carries must be declared, with its set, in the domain file.
+#' @return character vector of problems; empty when all are declared
+ie_release_undeclared_labels <- function(release, domain = NULL) {
+  declared <- domain_label_table(domain)
+  problems <- character(0)
+  for (set in names(release$label_sets)) {
+    labels <- unlist(release$label_sets[[set]], use.names = FALSE)
+    in_set <- declared$name[vapply(declared$sets, function(s) set %in% s, logical(1))]
+    missing <- setdiff(labels, in_set)
+    if (length(missing)) {
+      problems <- c(problems, sprintf("label set '%s': not declared in the domain file: %s",
+                                      set, paste(missing, collapse = ", ")))
+    }
+  }
+  problems
+}
+
+#' Make a release the one the app reads.
+ie_release_set <- function(release) {
+  .ie_release_state$release <- release
+  .ie_release_state$cache <- new.env(parent = emptyenv())
+  invisible(release)
+}
+
+#' The active display dataset.
+ie_release <- function() {
+  release <- .ie_release_state$release
+  if (is.null(release)) .ie_release_stop("no dataset is loaded")
+  release
+}
+
+ie_release_loaded <- function() !is.null(.ie_release_state$release)
+
+#' TRUE when the dataset holds every one of `tables`.
+ie_release_has <- function(tables) {
+  ie_release_loaded() && all(tables %in% names(ie_release()$tables))
+}
+
+#' One release's block of the manifest (`release_id`, `status`, `modality`, `counts`, ...).
+ie_release_info <- function(key) {
+  info <- ie_release()$releases[[key]]
+  if (is.null(info)) .ie_release_stop("the dataset holds no release '", key, "'")
+  info$key <- key
+  info
+}
+
+#' The manifest entry of one table.
+ie_release_table_entry <- function(name) {
+  entry <- ie_release()$tables[[name]]
+  if (is.null(entry)) .ie_release_stop("the dataset holds no table '", name, "'")
+  entry
+}
+
+#' Read one table of the dataset as a data frame.
+#'
+#' Whole small tables are kept in memory after the first read. `where` is a SQL condition with
+#' `?` placeholders bound from `params`; a filtered read is never cached.
+ie_release_table <- function(name, columns = NULL, where = NULL, params = list()) {
+  entry <- ie_release_table_entry(name)
+  cacheable <- is.null(columns) && is.null(where)
+  cache <- .ie_release_state$cache
+  if (cacheable && !is.null(cache[[name]])) return(cache[[name]])
+  frame <- ie_read_parquet(entry$full_path, columns = columns, where = where, params = params)
+  if (cacheable) assign(name, frame, envir = cache)
+  frame
+}
+
+#' The release's own descriptor (the file under `about/`), parsed. NULL when it is not shipped.
+ie_release_descriptor <- function(key) {
+  info <- ie_release_info(key)
+  if (!.ie_safe_relative(info$descriptor %||% "")) return(NULL)
+  path <- file.path(ie_release()$root, info$descriptor)
+  if (!file.exists(path)) return(NULL)
+  tryCatch(jsonlite::fromJSON(path, simplifyVector = FALSE), error = function(e) NULL)
+}
+
+#' Load the dataset at start-up: read the manifest, load the domain file it names from
+#' `config_dir`, and refuse an undeclared label. Stops on any missing piece.
+ie_release_boot <- function(data_root = ie_env("ISLET_DATA_ROOT"), config_dir = "config",
+                            verify_hashes = ie_flag("ISLET_VERIFY_RELEASE_HASHES")) {
+  release <- ie_release_read(data_root, verify_hashes = verify_hashes)
+  domain_path <- file.path(config_dir, release$domain)
+  if (!file.exists(domain_path)) {
+    .ie_release_stop("the manifest names domain file '", release$domain,
+                     "', which this app does not ship")
+  }
+  domain <- ie_load_domain(domain_path)
+  # A domain file written for another dataset declares no release labels. It is refused
+  # here, so the legacy CODEX domain cannot be loaded by naming it in a manifest.
+  if (!length(domain$labels)) {
+    .ie_release_stop("domain file '", release$domain, "' declares no release labels; it is not a display-dataset domain")
+  }
+  ie_set_domain(domain)
+  problems <- ie_release_undeclared_labels(release, domain)
+  if (length(problems)) .ie_release_stop(paste(problems, collapse = "; "))
+  ie_release_set(release)
+  invisible(release)
+}

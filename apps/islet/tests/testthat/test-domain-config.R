@@ -28,17 +28,6 @@ test_that("lymph DOMAIN is independently loadable", {
   expect_setequal(names(domain_phenotype_colors(domain)), domain_phenotype_order(domain))
 })
 
-test_that("every selectable islet palette covers the DOMAIN vocabulary", {
-  env <- new.env(parent = globalenv())
-  sys.source(.find_repo_file("apps/islet/R/drilldown_helpers.R"), envir = env)
-  expected <- domain_phenotype_order()
-  expect_true(all(vapply(
-    env$PHENOTYPE_PALETTES,
-    function(palette) all(expected %in% names(palette)),
-    logical(1)
-  )))
-})
-
 test_that("invalid or ambiguous DOMAIN values fail closed", {
   domain <- ie_load_domain(.find_repo_file("apps/islet/config/islet_default.yml"))
   domain$grouping$levels <- c("ND", "ND", "T1D")

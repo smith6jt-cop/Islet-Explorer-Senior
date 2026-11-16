@@ -1,0 +1,89 @@
+# The registry and the first cards, on the synthetic dataset.
+
+skip_if_not_installed("duckdb")
+skip_if_not_installed("shiny")
+skip_if_not_installed("plotly")
+
+app <- .source_app(.fixture_dataset())
+withr::defer(ie_set_domain(.islet_domain), teardown_env())
+
+test_that("the registry is consistent and every card has its two functions", {
+  expect_true(evalq(.ie_registry_check(), app))
+  ids <- vapply(app$IE_CARDS, `[[`, "", "id")
+  expect_false(anyDuplicated(ids) > 0L)
+  for (card in app$IE_CARDS) expect_true(card$release %in% names(ie_release()$releases))
+})
+
+test_that("a tab appears only when the dataset holds its tables", {
+  groups <- evalq(ie_rail_groups(), app)
+  expect_identical(vapply(groups, `[[`, "", "label"), c("PhenoCycler", "Images"))
+  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), c("Cohort", "Viewer"))
+  ie_release_boot(.fixture_dataset(tables = "pc_donors"), config_dir = .app_config_dir)
+  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), "Viewer")
+  expect_length(evalq(ie_cards_available(), app), 0L)
+  ie_release_boot(.fixture_dataset(), config_dir = .app_config_dir)
+})
+
+test_that("Composition draws an unavailable proportion as unavailable, never as zero", {
+  rows <- app$pc_composition_rows("immune_class")
+  plasma <- rows[rows$label == "Imm-plasma-cell", ]
+  expect_true(all(is.na(plasma$percent)))
+  expect_true(all(plasma$state == "Unavailable"))
+  zero <- rows[rows$label == "Imm-B-cell", ]
+  expect_true(all(zero$percent == 0))
+  expect_true(all(zero$state == "Measured zero"))
+  level <- Filter(function(l) l$level == "immune_class", domain_label_levels("phenocycler"))[[1]]
+  figure <- app$pc_composition_figure(rows, level, app$get_donor_color_palette(), "phenocycler")
+  expect_s3_class(figure, "plotly")
+  built <- plotly::plotly_build(figure)
+  names <- unlist(lapply(built$x$data, `[[`, "name"))
+  expect_true(any(grepl("Unavailable", names)))
+})
+
+test_that("Islet immune density counts measured zero apart from not assessed", {
+  by_donor <- app$pc_islet_density_by_donor(ie_release_table("pc_islets"))
+  expect_identical(by_donor$donor, c("A1", "B2", "C3"))
+  expect_identical(by_donor$zero, c(1L, 2L, 0L))
+  expect_identical(by_donor$not_assessed, c(0L, 0L, 1L))
+  expect_identical(by_donor$assessed, c(3L, 3L, 2L))
+  expect_equal(by_donor$median_per_mm2[1], 210)
+  expect_s3_class(app$pc_islet_density_figure(ie_release_table("pc_islets"), by_donor,
+                                              app$get_donor_color_palette(), "phenocycler"), "plotly")
+})
+
+test_that("Composition By Donor pools counts per donor and renormalises to the ticked classes", {
+  composition <- ie_release_table("pc_islet_composition")
+  donors <- ie_release_table("pc_donors")
+  core <- app$pc_composition_by_donor_table(composition, donors, "core")
+  expect_equal(sum(core$cells), sum(composition$cells[composition$region == "core"]))
+  expect_true(all(abs(tapply(core$proportion, core$donor, sum) - 100) < 1e-9))
+  both <- app$pc_composition_by_donor_table(composition, donors, "both")
+  expect_equal(sum(both$cells), sum(composition$cells))
+  expect_identical(sort(unique(core$donor_status)), c("Aab+", "ND", "T1D"))
+  include <- app$pc_composition_default_include("core")
+  expect_false(any(c("Beta", "Alpha", "Delta") %in% include))
+  expect_true("Exocrine" %in% include)
+  expect_false("Exocrine" %in% app$pc_composition_default_include("peri"))
+  shown <- app$pc_composition_shown(core, c("T cells", "Macrophages"))
+  expect_true(all(abs(tapply(shown$proportion, shown$donor, sum) - 100) < 1e-9))
+  expect_true(all(shown$proportion_all < shown$proportion))
+  expect_identical(nrow(app$pc_composition_shown(core, character(0))), 0L)
+  order <- app$pc_composition_donor_order(core, "id")
+  expect_identical(order, c("A1", "B2", "C3"))
+})
+
+test_that("every CSV header and every card frame names the release and its status", {
+  card <- app$IE_CARDS[[1]]
+  header <- app$ie_release_csv_header(card)
+  expect_true(any(grepl("fixture-release-1", header, fixed = TRUE)))
+  expect_true(any(grepl("Provisional", header, fixed = TRUE)))
+  expect_true(any(grepl("fixture-dataset", header, fixed = TRUE)))
+  for (card in app$IE_CARDS) {
+    html <- as.character(get(paste0("card_", card$id, "_ui"), envir = app)(shiny::NS("t"), card))
+    expect_match(html, "fixture-release-1", fixed = TRUE)
+    expect_match(html, "Provisional", fixed = TRUE)
+    expect_match(html, paste0('data-card-id="', card$id, '"'), fixed = TRUE)
+  }
+  expect_match(as.character(app$ie_release_line("phenocycler")), "A fixture.", fixed = TRUE)
+  expect_match(as.character(app$ie_release_about_modal()), "A made-up method sentence.", fixed = TRUE)
+})

@@ -177,9 +177,3 @@ test_that("it is vectorised over islets and recycles a scalar side", {
   expect_identical(nrow(ie_combine_core_peri(numeric(0), numeric(0), numeric(0), numeric(0))), 0L)
 })
 
-test_that("the Plot module's combined branch uses the helper and no longer folds NaN to 0", {
-  src <- readLines(.find_source("R/mod_plot_server.R"), warn = FALSE)
-  expect_true(any(grepl("ie_combine_core_peri(", src, fixed = TRUE)))
-  expect_false(any(grepl("core_prop * core_total, 0)", src, fixed = TRUE)))
-  expect_false(any(grepl("peri_prop * peri_total, 0)", src, fixed = TRUE)))
-})

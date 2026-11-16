@@ -1,0 +1,136 @@
+# Every view names its release and says what its status is.
+#
+#   a line per tab      ie_release_line()
+#   a chip per card     ie_release_chip()
+#   lines in every CSV  ie_release_csv_header()
+#   a stamp per figure  ie_release_stamp()
+#   "About this data"   ie_release_about_modal()
+#
+# All of it is read from the dataset's manifest and the release's own descriptor. Nothing
+# here spells a release id.
+
+.ie_status_display <- function(status) {
+  as.character(domain_release_status(status)$display %||% status)
+}
+
+#' "PhenoCycler: <release id> · Provisional" -- the short form used on chips and stamps.
+ie_release_text <- function(key) {
+  info <- ie_release_info(key)
+  paste0(info$modality, ": ", info$release_id, " · ", .ie_status_display(info$status))
+}
+
+#' The line at the top of a tab: each release its cards read, with its status sentence.
+ie_release_line <- function(keys) {
+  if (!length(keys)) return(NULL)
+  div(
+    class = "ie-release-line", role = "note",
+    lapply(keys, function(key) {
+      info <- ie_release_info(key)
+      status <- domain_release_status(info$status)
+      div(
+        class = "ie-release-line-item",
+        tags$span(class = "ie-release-modality", info$modality),
+        tags$span(class = "ie-release-id", info$release_id),
+        tags$span(class = paste0("ie-release-status ie-release-status-", info$status),
+                  .ie_status_display(info$status)),
+        tags$span(class = "ie-release-note",
+                  info$status_note %||% status$note %||% "")
+      )
+    })
+  )
+}
+
+#' The chip under a card's title.
+ie_release_chip <- function(key) {
+  info <- ie_release_info(key)
+  tags$span(
+    class = paste0("ie-release-chip ie-release-status-", info$status),
+    title = paste0(info$release_id, " — ", info$status_note %||% ""),
+    paste0(info$modality, " · ", info$release_id, " · ", .ie_status_display(info$status))
+  )
+}
+
+#' Comment lines for the top of a CSV: the card, its unit, the release and the dataset.
+ie_release_csv_header <- function(card, ...) {
+  info <- ie_release_info(card$release)
+  release <- ie_release()
+  layers <- vapply(info$layers %||% list(), function(layer) as.character(layer$name %||% ""), "")
+  c(
+    paste0(card$title, " — one row per ", card$unit),
+    paste0("Release: ", info$release_id, " (", info$modality, ")"),
+    paste0("Status: ", .ie_status_display(info$status),
+           if (nzchar(info$status_note %||% "")) paste0(" — ", info$status_note) else ""),
+    paste0("Release descriptor sha256: ", info$descriptor_sha256),
+    if (length(layers)) paste0("Layers applied: ", paste(layers, collapse = "; ")),
+    paste0("Display dataset: ", release$dataset_id),
+    ...
+  )
+}
+
+#' Stamp a plotly figure with its release, bottom right, so a saved image carries it.
+#' `below` is how far under the plot area the line sits, in pixels; the figure's bottom
+#' margin must leave room for it.
+ie_release_stamp <- function(p, key, below = 62) {
+  plotly::layout(p, annotations = list(list(
+    text = ie_release_text(key), xref = "paper", yref = "paper",
+    x = 1, y = 0, xanchor = "right", yanchor = "top", yshift = -below,
+    showarrow = FALSE, font = list(size = 11, color = IE_MUTED)
+  )))
+}
+
+#' The frame every card shares: title, release chip, optional CSV button, body, footnotes.
+ie_card <- function(card, ns, ..., notes = NULL, csv = TRUE) {
+  div(
+    class = "ie-card", `data-card-id` = card$id,
+    div(
+      class = "ie-card-head",
+      div(tags$h3(class = "ie-card-title", card$title), ie_release_chip(card$release)),
+      if (isTRUE(csv)) downloadButton(ns(paste0(card$id, "_csv")), "CSV",
+                                      class = "btn-sm btn-outline-secondary")
+    ),
+    ...,
+    if (length(notes)) div(class = "ie-card-notes", lapply(notes, tags$p))
+  )
+}
+
+.ie_about_counts <- function(counts) {
+  if (!length(counts)) return(NULL)
+  tags$ul(lapply(names(counts), function(name) {
+    tags$li(paste0(gsub("_", " ", name, fixed = TRUE), ": ",
+                   format(counts[[name]], big.mark = ",", scientific = FALSE)))
+  }))
+}
+
+#' "About this data": each release as its own descriptor states it.
+ie_release_about_modal <- function() {
+  release <- ie_release()
+  glossary <- .domain_path(ie_domain(), "glossary", list())
+  modalDialog(
+    title = "About this data", easyClose = TRUE, size = "l", footer = modalButton("Close"),
+    tags$p(tags$strong("Display dataset: "), release$dataset_id),
+    lapply(names(release$releases), function(key) {
+      info <- ie_release_info(key)
+      descriptor <- ie_release_descriptor(key)
+      status <- domain_release_status(info$status)
+      tagList(
+        tags$h4(paste0(info$modality, " — ", info$release_id)),
+        tags$p(tags$strong(.ie_status_display(info$status)), ". ",
+               info$status_note %||% status$note %||% ""),
+        if (!is.null(descriptor$method)) tags$p(tags$strong("Method, as the release records it: "),
+                                                as.character(descriptor$method)),
+        .ie_about_counts(info$counts),
+        if (length(info$layers)) tagList(
+          tags$p(tags$strong("Applied on top of the release:")),
+          tags$ul(lapply(info$layers, function(layer) {
+            tags$li(paste0(layer$name %||% "", if (nzchar(layer$note %||% "")) paste0(" — ", layer$note) else ""))
+          }))
+        ),
+        tags$p(class = "ie-release-hash", "Descriptor sha256: ", tags$code(info$descriptor_sha256))
+      )
+    }),
+    if (length(glossary)) tagList(
+      tags$h4("Words used"),
+      tags$ul(lapply(glossary, function(sentence) tags$li(as.character(sentence))))
+    )
+  )
+}

@@ -40,3 +40,88 @@ for (.file in sort(list.files(.iecore_dir, pattern = "[.]R$", full.names = TRUE)
 ie_set_domain(.islet_domain)
 
 sys.source(.find_source("R/00_audit.R"), envir = globalenv())
+
+# ---- a small synthetic display dataset --------------------------------------
+# Three made-up donors, written with DuckDB so the fixture needs nothing the container image
+# lacks. Donor ids, the release id and every count are invented; none is a real one.
+.fixture_dataset <- function(dir = tempfile("display-"), mutate = identity, tables = NULL) {
+  data_root <- file.path(dir, "data")
+  dir.create(file.path(data_root, "tables"), recursive = TRUE)
+  dir.create(file.path(data_root, "about"))
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  donors <- data.frame(donor = c("A1", "B2", "C3"), disease = c("ND", "AAb+", "T1D"),
+                       cells = c(1000L, 2000L, 1500L), markers = 60L, usable_markers = 55L)
+  composition <- do.call(rbind, lapply(seq_len(nrow(donors)), function(i) {
+    primary <- data.frame(level = "primary", label = c("Alpha", "Beta", "Exocrine", "Immune"),
+                          cells = c(30, 20, 900, 50) * i, parent_cells = donors$cells[i],
+                          assessable = TRUE, comparable = TRUE, availability = "measured", reason = "")
+    immune <- data.frame(level = "immune_class", label = c("Imm-T-cell", "Imm-B-cell", "Imm-plasma-cell"),
+                         cells = c(40 * i, 0, NA), parent_cells = 50L * i,
+                         assessable = c(TRUE, TRUE, FALSE), comparable = c(TRUE, TRUE, FALSE),
+                         availability = c("measured", "measured", "EMPTY_rule_unavailable"),
+                         reason = c("", "", "the rule names a marker this donor did not acquire"))
+    out <- rbind(primary, immune)
+    out$donor <- donors$donor[i]; out$disease <- donors$disease[i]
+    out$eligible_cells <- donors$cells[i]
+    out$fraction_parent <- out$cells / out$parent_cells
+    out$fraction_tissue <- out$cells / donors$cells[i]
+    out
+  }))
+  islets <- data.frame(
+    islet_id = sprintf("islet-%02d", 1:9), islet_key = sprintf("Islet_%d", 1:9),
+    donor = rep(donors$donor, each = 3), disease = rep(donors$disease, each = 3),
+    combined_immune_per_mm2 = c(0, 120, 300, 0, 0, 80, 400, 900, NA),
+    density_eligible = c(rep(TRUE, 8), FALSE), stringsAsFactors = FALSE)
+  classes <- c("Beta", "Alpha", "Exocrine", "T cells", "Macrophages")
+  islet_composition <- expand.grid(islet_id = islets$islet_id, region = c("core", "peri"),
+                                   phenotype = classes, stringsAsFactors = FALSE)
+  islet_composition$donor <- islets$donor[match(islet_composition$islet_id, islets$islet_id)]
+  islet_composition$cells <- as.integer(1 + (seq_len(nrow(islet_composition)) * 7) %% 23)
+  islet_composition$fraction <- 0
+  frames <- list(pc_donors = donors, pc_donor_composition = composition, pc_islets = islets,
+                 pc_islet_composition = islet_composition)
+  if (!is.null(tables)) frames <- frames[tables]
+  entries <- list()
+  for (name in names(frames)) {
+    path <- file.path(data_root, "tables", paste0(name, ".parquet"))
+    DBI::dbWriteTable(con, name, frames[[name]], overwrite = TRUE)
+    DBI::dbExecute(con, sprintf("COPY %s TO '%s' (FORMAT PARQUET)", name, path))
+    entries[[name]] <- list(path = paste0("tables/", name, ".parquet"),
+                            sha256 = unname(tools::sha256sum(path)), rows = nrow(frames[[name]]),
+                            release = "phenocycler", unit = "row", columns = names(frames[[name]]))
+  }
+  writeLines('{"release_id": "fixture-release-1", "method": "A made-up method sentence."}',
+             file.path(data_root, "about", "phenocycler.json"))
+  manifest <- list(
+    schema_version = 1L, git_commit = strrep("0", 40), git_dirty = FALSE, expected_images = 1L,
+    display = list(
+      schema = "senior.display/1", dataset_id = "fixture-dataset", domain = "io60_default.yml",
+      viewer = list(backend = "none", note = "Fixture: no images.", layers = list()),
+      releases = list(phenocycler = list(
+        release_id = "fixture-release-1", modality = "PhenoCycler", status = "provisional",
+        status_note = "A fixture.", descriptor = "about/phenocycler.json",
+        descriptor_sha256 = strrep("a", 64), counts = list(donors = 3L), layers = list())),
+      tables = entries,
+      label_sets = list(pc_primary = list("Alpha", "Beta", "Exocrine", "Immune"),
+                        pc_immune_class = list("Imm-T-cell", "Imm-B-cell", "Imm-plasma-cell"),
+                        pc_islet_class = as.list(classes))))
+  manifest <- mutate(manifest)
+  jsonlite::write_json(manifest, file.path(data_root, "manifest.json"), auto_unbox = TRUE, pretty = TRUE)
+  data_root
+}
+
+.app_dir <- dirname(dirname(.find_source("app.R")))
+.app_config_dir <- file.path(dirname(.find_source("app.R")), "config")
+
+# Source the app's own R files (not app.R) into a fresh environment, after a fixture dataset
+# has been booted. Returns the environment.
+.source_app <- function(data_root) {
+  ie_release_boot(data_root = data_root, config_dir = .app_config_dir, verify_hashes = TRUE)
+  env <- new.env(parent = globalenv())
+  files <- sort(list.files(dirname(.find_source("R/00_globals.R")), pattern = "[.]R$", full.names = TRUE))
+  files <- files[!basename(files) %in% c("00_00_iecore.R", "00_audit.R")]
+  old <- setwd(dirname(.find_source("app.R"))); on.exit(setwd(old), add = TRUE)
+  for (file in files) sys.source(file, envir = env)
+  env
+}
