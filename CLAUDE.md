@@ -386,7 +386,7 @@ counts in the error.
   reads `cell_class`, the first step's column, so what they serve is not yet the finished class.
   Pointing them at the result is a code change that has not been made.
 - **`Unresolved (no lineage evidence)` is a value only the second step reaches.** It is declared in
-  `apps/islet/config/run20_default.yml`; `refine.py` writes it for a demoted Exocrine cell, so
+  `apps/islet/config/io60_default.yml`; `refine.py` writes it for a demoted Exocrine cell, so
   since the join 1,063,097 cells carry it in `refined_class` and none in `cell_class`.
 - Still open, and not to be resolved in prose: elongation's weight and the size stratification.
   `islet_identity_mixture.py` was run for the first time on 2026-09-18 (20 donors,
@@ -429,7 +429,7 @@ Two datasets, deliberately separate, selected by **`ISLET_DOMAIN_CONFIG`**:
 | domain | config | data root |
 |---|---|---|
 | legacy CODEX, 15 donors | `apps/islet/config/islet_default.yml` | `data/app_data` |
-| PhenoCycler run cohort, 20 donors | `apps/islet/config/run20_default.yml` | `data/development/typing/app` |
+| PhenoCycler run cohort, 20 donors | `apps/islet/config/io60_default.yml` | `data/development/typing/app` |
 
 They share five donors and no vocabulary, so they are **never merged** — a cross-donor comparison
 spanning both would compare methods, not biology. Every data path resolves through
@@ -449,7 +449,7 @@ and share it between the renderer and its `downloadHandler`.
 Development server, which must stay exactly two directories deep:
 
 ```bash
-cd apps/islet && ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+cd apps/islet && ISLET_DOMAIN_CONFIG=config/io60_default.yml \
   Rscript -e 'shiny::runApp(".", port = 7777)'
 ```
 

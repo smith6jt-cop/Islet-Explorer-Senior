@@ -50,7 +50,7 @@ maintainer ruled on 2026-09-18 applied to all 20 donors — 25,230,109 cells, ei
 and `islet_stratum`. There is one class per cell, reached in two steps (maintainer, 2026-10-19):
 `cell_class` is the first step's column, and `refined_class` -- written by the refinement
 (`core/multiplex5000/scripts/typing/refine.py`) through the `build_cells.py --refine` join, which ran on
-2026-09-24 -- holds the result. `Unresolved`, the ninth entry `run20_default.yml` declares, is a value
+2026-09-24 -- holds the result. `Unresolved`, the ninth entry `io60_default.yml` declares, is a value
 only the result reaches (1,063,097 cells). Every root script still reads `cell_class`, so none serves
 the finished class yet; changing them is a code change not yet made.
 
