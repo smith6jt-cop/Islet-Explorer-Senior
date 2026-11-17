@@ -141,13 +141,32 @@ test_that("plot cards keep islets within their donor and never draw a missing va
   expect_equal(app$.pc_plot_squash(0), 0)
 })
 
+test_that("xenium cards draw sections of their own tissue and leave unavailable ones out", {
+  expect_false(any(vapply(evalq(ie_cards_available(), app), `[[`, "", "release") == "xenium"))
+  composition <- data.frame(
+    acquisition_id = c("a", "a", "b", "b"), donor = c("A1", "A1", "C3", "C3"), status = c("ND", "ND", "T1D", "T1D"),
+    lineage = rep(c("Endocrine", "Exocrine"), 2), state = "class", cells = c(10, 90, 0, 50),
+    eligible_cells = c(100, 100, 50, 50), fraction = c(.1, .9, 0, 1), stringsAsFactors = FALSE)
+  entry <- list(level = "pancreas", set = "xe_pancreas_lineage", of = "cells with a nucleus")
+  colours <- c(ND = "#111111", "Aab+" = "#222222", T1D = "#333333")
+  expect_s3_class(app$xe_composition_figure(composition, entry, colours, "xenium"), "plotly")
+  expect_s3_class(app$xe_composition_figure(composition[0, ], entry, colours, "xenium"), "plotly")
+  states <- data.frame(
+    acquisition_id = rep(c("a", "b"), each = 2), donor = rep(c("A1", "A1"), each = 2), status = "ND",
+    state = rep(c("class", "uncalled"), 2), cells = c(80, 20, 60, 40), section_cells = 100,
+    fraction = c(.8, .2, .6, .4), stringsAsFactors = FALSE)
+  figure <- plotly::plotly_build(app$xe_call_states_figure(states, "xenium"))
+  # Two sections of one donor stay two bars.
+  expect_length(unique(unlist(lapply(figure$x$data, `[[`, "y"))), 2L)
+})
+
 test_that("every CSV header and every card frame names the release and its status", {
   card <- app$IE_CARDS[[1]]
   header <- app$ie_release_csv_header(card)
   expect_true(any(grepl("fixture-release-1", header, fixed = TRUE)))
   expect_true(any(grepl("Provisional", header, fixed = TRUE)))
   expect_true(any(grepl("fixture-dataset", header, fixed = TRUE)))
-  for (card in app$IE_CARDS) {
+  for (card in evalq(ie_cards_available(), app)) {
     html <- as.character(get(paste0("card_", card$id, "_ui"), envir = app)(shiny::NS("t"), card))
     expect_match(html, "fixture-release-1", fixed = TRUE)
     expect_match(html, "Provisional", fixed = TRUE)

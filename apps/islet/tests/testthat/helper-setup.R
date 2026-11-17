@@ -129,7 +129,13 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
       releases = list(phenocycler = list(
         release_id = "fixture-release-1", modality = "PhenoCycler", status = "provisional",
         status_note = "A fixture.", descriptor = "about/phenocycler.json",
-        descriptor_sha256 = strrep("a", 64), counts = list(donors = 3L), layers = list())),
+        descriptor_sha256 = strrep("a", 64), counts = list(donors = 3L), layers = list()),
+        # A second release with no table: its cards must not appear.
+        xenium = list(
+          release_id = "fixture-rna-1", modality = "Xenium", status = "provisional",
+          status_note = "A fixture.", descriptor = "about/phenocycler.json",
+          descriptor_sha256 = strrep("b", 64), counts = list(donors = 3L),
+          layers = list(list(name = "tissue_masks", note = "A made-up layer.")))),
       tables = entries,
       label_sets = list(pc_primary = list("Alpha", "Beta", "Exocrine", "Immune"),
                         pc_immune_class = list("Imm-T-cell", "Imm-B-cell", "Imm-plasma-cell"),

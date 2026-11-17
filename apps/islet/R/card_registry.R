@@ -64,7 +64,13 @@ IE_CARDS <- list(
   list(id = "pc_ordering", tab = "Trajectory", title = "Each donor's own ordering",
        release = "phenocycler",
        requires = c("pc_donors", "pc_trajectory_points", "pc_trajectory_nodes", "pc_trajectory_edges"),
-       unit = "islet, one donor")
+       unit = "islet, one donor"),
+  list(id = "xe_composition", tab = "Xenium", title = "Composition, pancreas and lymph node",
+       release = "xenium", requires = c("xe_sections", "xe_section_composition"),
+       unit = "section"),
+  list(id = "xe_call_states", tab = "Xenium", title = "Call states",
+       release = "xenium", requires = c("xe_sections", "xe_section_states"),
+       unit = "section")
 )
 
 .ie_registry_check <- function() {
