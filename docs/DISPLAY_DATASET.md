@@ -63,8 +63,19 @@ No file name carries a donor id.
 - `status` is one of `provisional`, `candidate`, `accepted`. Nothing exported today is `accepted`.
 - `label_sets` lists every label present in the tables, by set. The app refuses to start in
   production when a label is not declared in the domain file; the exporter refuses to write one.
+- `releases.<key>.counts` holds the release's own totals. Their names are the release kind's:
+  the PhenoCycler ones are above; the Xenium ones are `donors, acquisitions,
+  unavailable_acquisitions, cells, called_cells, broad_cells, unresolved_cells, uncalled_cells,
+  unavailable_cells, excluded_by_decision`.
 - `releases.<key>.layers` names anything applied on top of the release (tissue masks, recorded
-  exclusions), each `{"name", "path_sha256" or "sha256", "note"}`; cards print them.
+  exclusions), each `{"name", "id", "file", "sha256", "note"}` plus the layer's own numbers:
+  `id` is the layer folder's name, `file` the file in it whose `sha256` is the pin, `note` the
+  sentence a card prints. Cards print them. An empty list means nothing was applied.
+- `releases.<key>.inputs` (only where a release needed them) names the files read from outside
+  the release, by role, each with a file name and a sha256 and never a path: `cohort_profile`
+  (with the `donor_aliases` it declares, so a card that sets two releases side by side joins
+  `112` to `0112` through the declaration and nothing else) and `donor_status`.
+- `status_note` is per release.
 
 ## Tables of the first export (PhenoCycler)
 
@@ -100,6 +111,97 @@ First-step and intermediate typing columns and pooled (cohort-wide) ordering fie
 `pc_macrophage_profile`, `pc_detail` (the labels of each `level` in `pc_donor_composition`), and
 `pc_islet_class` (the 16 classes of `pc_islet_composition`).
 
+## Tables of the Xenium release
+
+Release key `xenium`, modality `Xenium`. The source is one Cell Typing stage folder with a
+receipt (`receipt.json`, copied to `about/xenium.json`); the receipt's sha256 is the pin, and
+every output it lists is held to the copy -- present, the same size, the same sha256 -- before
+anything is read. Unlike the PhenoCycler tables, these are **counted**: the release holds one
+call per cell, and the display dataset holds counts of them after two layers, both arguments,
+both named in `releases.xenium.layers`:
+
+1. `tissue_masks` -- saved tissue selections (pinned by its `manifest.json`). Every cell is
+   kept. In a region that carries a selection, a cell's `tissue` is the selection it lies in:
+   `pancreas`, `pancreatic_lymph_node`, `unassigned` (in none of the selections the region
+   carries) or `both_masks`. A cell outside the only selection a region carries is
+   `unassigned`, never the other tissue. A region that carries no selection keeps the tissue of
+   its acquisition, with `tissue_mask = unavailable` and a `note` that starts
+   `tissue mask unavailable`.
+2. `decisions` -- cells excluded by a recorded decision (pinned by its `decisions.json`, which
+   must name the mask layer it was recorded on). An excluded cell is in no count of any table
+   but `excluded_by_decision` and `xe_decision_exclusions`.
+
+**Cell keys.** The release keys a cell by acquisition and cell id; the layers by a qualified
+key. A region is matched through the mask layer's own unit records (`units[].source_key` is
+the release's `acquisition_id`), a cell by its id within that region, and an exclusion by the
+layer's qualified key on the matched row -- never by a bare cell id across regions. The match is
+tested for every acquisition with per-cell calls: each cell on one side has exactly one on the
+other. A region that fails the test keeps the release's tissue and says how many cells had no
+counterpart; if it holds an excluded cell, or a recorded exclusion is found nowhere, the export
+stops. `plan` and `export` print the reconciliation (cells in the release and in the layer,
+regions matched, selections applied, exclusions found).
+
+An acquisition the release records as unavailable has no per-cell call. It is exported as one
+row with the release's own cell count and reason, `availability = unavailable`, and **empty**
+call counts and fractions -- never 0. No mask is applied to it.
+
+| table | one row is | columns |
+|---|---|---|
+| `xe_sections` | acquisition × tissue | `acquisition_id, sample_key, donor, disease, acquisition_tissue, tissue, roi, cells, typing_eligible, called_cells, broad_cells, unresolved_cells, uncalled_cells, unavailable_cells, excluded_by_decision, availability, reason, tissue_mask, masks_present, note` |
+| `xe_section_states` | acquisition × tissue × call state | `acquisition_id, donor, disease, acquisition_tissue, tissue, state, cells, section_cells, fraction, availability, reason` |
+| `xe_section_composition` | acquisition × tissue × lineage | `acquisition_id, donor, disease, acquisition_tissue, tissue, lineage, state, cells, eligible_cells, fraction, availability, reason` |
+| `xe_common_composition` | donor × tissue × typed-as tissue × common lineage × call state | `donor, disease, tissue, acquisition_tissue, common_lineage, state, cells, eligible_cells, fraction, acquisitions, unavailable_acquisitions, availability, reason` |
+| `xe_decision_exclusions` | acquisition × selection × lineage × decision | `acquisition_id, donor, acquisition_tissue, tissue, lineage, state, cells, decision_id, reason` |
+
+Every table's `source` in the manifest is `receipt.json`: the receipt binds every file by hash.
+
+- `acquisition_tissue` is the tissue the acquisition was typed as, and so which lineage names
+  its cells carry (`xe_pancreas_lineage` or `xe_pln_lineage`). `tissue` is where the cell lies
+  after the mask layer. They differ for a cell of a pancreas acquisition that a selection puts
+  in a lymph node: it still carries a pancreas lineage name. A card that shows "lymph node"
+  says which it means; `xe_common_composition` keeps the two apart for the same reason.
+- `cells` are the cells kept after the decisions. `cells + excluded_by_decision`, summed over
+  `xe_sections`, is the release's cell total. An acquisition's excluded cells are counted on
+  its own-tissue row (`tissue == acquisition_tissue`); `xe_decision_exclusions` says which
+  selection each lay in, its lineage, the decision and its recorded reason.
+- `state` is the release's own state of a lineage (`rna_classes.csv`): `class`, `broad`,
+  `unresolved`, `uncalled`, `unavailable`. In `xe_sections` they are the columns
+  `called_cells` (`class`), `broad_cells`, `unresolved_cells`, `uncalled_cells`,
+  `unavailable_cells`, and add up to `cells`. `unavailable` is a cell with no nucleus -- or,
+  for an unavailable acquisition, every cell, as the release counts them.
+- `typing_eligible` / `eligible_cells` is the denominator: the row's cells with a nucleus
+  (`cells - unavailable_cells`) after the decisions. `fraction = cells / eligible_cells`. A
+  cell with no nucleus is in no denominator, and its own row has an empty `fraction`. In
+  `xe_section_states`, `fraction = cells / section_cells` (all the row's cells), so the five
+  states add up to 1.
+- A measured section has a row in `xe_section_composition` for every lineage the release lists
+  for that acquisition; a lineage no cell of a tissue carries has `cells = 0`, a measured zero.
+  An unavailable acquisition has one row with an empty `lineage`, `cells` and `fraction`.
+- `xe_common_composition` sums a donor's measured acquisitions of one typed-as tissue;
+  nothing is pooled across donors. `common_lineage` is the release's own per-cell column, empty
+  where it gives none (a broad call, an uncalled cell, a cell with no nucleus); `state` tells
+  those rows apart. `acquisitions` and `unavailable_acquisitions` say how many acquisitions the
+  row stands on and how many of the donor's are unavailable; a donor with none measured has one
+  row with empty counts. Endocrine is one class -- the panel resolves no hormone subtype -- and
+  Exocrine is one label.
+- `disease` is not in the release. It is read the way the Source Inventory stage reads it
+  (`multiplex5000.stages.inventory`): the cohort profile's spellings and aliases, the donor
+  metadata first, then the case export, each file pinned by hash on the command line. It is one
+  of the profile's levels, or empty for a donor neither source records. Two sources that
+  disagree stop the export.
+- Donors: the release's acquisition table is the roster; `multiplex5000.cohort.excluded_on(
+  donor, "xenium")` only removes.
+
+`label_sets` of the Xenium release: `xe_pancreas_lineage`, `xe_pln_lineage` (the lineages of
+each typed-as tissue), `xe_call_state`, `xe_common_lineage`, `xe_tissue`.
+
+**No PhenoCycler common-lineage table is exported.** The repository holds two mappings of
+PhenoCycler classes to the common names (`scripts/senior/modality_concordance.py` and
+`scripts/senior/build_grid_composition.py`). They disagree on Lymphatic (one leaves it out as
+an open question, one folds it into Vascular), and neither names the release's
+`Endocrine (ambiguous subtype)`, `Endocrine (unresolved subtype)` or `Immune, class
+unspecified`. Until that is ruled on, the side-by-side donor card has only its Xenium half.
+
 ## The probe image
 
 The CODEX release tools require at least one `*.ome.tiff` in a data release. No real image is
@@ -113,3 +215,20 @@ declared under `display.files` and counted in `expected_images`.
 re-hashes every table against the manifest, re-hashes the source descriptor against the pin, and
 prints the release's own totals (donors, cells, islets, fitted islets, islets at measured zero)
 beside the totals recomputed from the exported tables. A difference is an error.
+
+The Xenium release takes more arguments, on `plan`, `export` and `verify` alike:
+
+```text
+--source xenium=<stage folder>,<release id>,<sha256 of receipt.json>
+--layer xenium.tissue_masks=<folder>,<sha256 of its manifest.json>
+--layer xenium.decisions=<folder>,<sha256 of its decisions.json>
+--cohort-profile <cohort profile .yaml>
+--donor-status donor_metadata=<file>,<sha256>  [--donor-status npod_cases=<file>,<sha256>]
+--layer-note xenium.<layer>="<sentence>"         (plan and export)
+--status-note xenium="<sentence>"                (export; a note with no key is every other release's)
+```
+
+`verify` holds every file the receipt lists to the copy again, each layer's pinned file to the
+pin and to the manifest, and prints the receipt's totals and the decisions' total beside the
+ones recomputed from the tables (cells left out by a decision are counted back in from
+`xe_decision_exclusions`). It does not repeat the cell-for-cell match.
