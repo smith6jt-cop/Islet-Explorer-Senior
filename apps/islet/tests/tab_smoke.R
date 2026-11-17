@@ -38,7 +38,11 @@ INSPECT_JS <- "
     const notes = Array.from(card.querySelectorAll('.ie-callout, .ie-guard-note, .ie-card-note')).filter(visible);
     const errors = Array.from(card.querySelectorAll('.shiny-output-error')).filter(visible).map(el => el.textContent.trim());
     const chip = card.querySelector('.ie-release-chip');
-    return {id: card.dataset.cardId || '', widgets: plotly.length, drawn: drawn.length + plots.length,
+    // The Viewer's framed page: drawn once the page says its layers are shown.
+    const host = card.querySelector('.ie-viewer-host');
+    const viewer = host ? (host.getAttribute('data-viewer-state') || '') : '';
+    return {id: card.dataset.cardId || '', widgets: plotly.length,
+            drawn: drawn.length + plots.length + (viewer === 'shown' ? 1 : 0), viewer: viewer,
             notes: notes.length, errors: errors, chip: chip ? chip.textContent.trim() : ''};
   });
   const line = pane.querySelector('.ie-release-line');
@@ -64,6 +68,12 @@ run_smoke <- function() {
     app$set_inputs(`rail-tab` = tab, wait_ = FALSE)
     app$wait_for_idle(timeout = 120000)
     Sys.sleep(2)
+    # A framed viewer page loads after the tab is shown: wait until it says how it ended.
+    for (i in seq_len(90)) {
+      pending <- app$get_js("(function(){const h=document.querySelector('.tab-pane.active .ie-viewer-host');return h?(h.getAttribute('data-viewer-state')||''):'none';})()")
+      if (!pending %in% c("idle", "loading")) break
+      Sys.sleep(1)
+    }
     state <- app$get_js(INSPECT_JS)
     shot <- file.path(out_dir, paste0(tab, ".png"))
     unlink(shot)
@@ -75,6 +85,7 @@ run_smoke <- function() {
       if (length(card$errors)) failures <- c(failures, paste0(tab, "/", card$id, ": ", paste(card$errors, collapse = " | ")))
       if (card$drawn < 1L && card$notes < 1L) failures <- c(failures, paste0(tab, "/", card$id, ": neither drawn nor a named note"))
       if (card$widgets > card$drawn && card$notes < 1L) failures <- c(failures, paste0(tab, "/", card$id, ": a figure did not draw"))
+      if (nzchar(card$viewer %||% "") && !identical(card$viewer, "shown")) failures <- c(failures, paste0(tab, "/", card$id, ": the viewer page ended as '", card$viewer, "', not shown"))
       if (!identical(card$id, "viewer_note") && !nzchar(card$chip)) failures <- c(failures, paste0(tab, "/", card$id, ": no release chip"))
       if (length(expected) && nzchar(card$chip) && !any(vapply(expected, grepl, logical(1), x = card$chip, fixed = TRUE))) {
         failures <- c(failures, paste0(tab, "/", card$id, ": chip names a release the manifest does not hold"))

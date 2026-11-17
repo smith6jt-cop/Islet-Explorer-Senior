@@ -37,7 +37,9 @@ ui <- bslib::page_fillable(
     # The PubApps Islet Explorer's colours, dark by default (www/pubapp-theme.css). The script
     # is a file, not inline, and is not deferred: it sets the theme before the first paint.
     tags$link(rel = "stylesheet", href = "pubapp-theme.css"),
-    tags$script(src = "theme.js")
+    tags$script(src = "theme.js"),
+    # Hands the Viewer tab's layer list to the page it frames (a file, not inline).
+    tags$script(src = "viewer-frame.js", defer = NA)
   ),
   tags$a(class = "skip-link", href = "#main-content", "Skip to main content"),
   # Shown only while the server is working (html.shiny-busy), bottom right.
@@ -131,6 +133,8 @@ server <- function(input, output, session) {
       ie_tab_server(paste0("tab_", tolower(key)), key, ctx)
     })
   }
+
+  ie_viewer_server("viewer", ctx)
 
   observeEvent(input$help_about, showModal(ie_release_about_modal()))
   observeEvent(input$help_tips, showModal(ie_tab_tips_modal(active_tab())))

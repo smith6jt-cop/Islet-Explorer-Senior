@@ -37,6 +37,23 @@ Every view names its release and its status (`R/ui_release.R`): `ie_release_line
 the chip in `ie_card()`, `ie_release_csv_header()` in every CSV, `ie_release_stamp()` on every
 figure, and "About this data" from the release's own descriptor.
 
+## The Viewer tab
+
+`R/mod_viewer.R`. The manifest's `display.viewer` lists the donors with an image, each with a
+tile set in the image store and its layers (`docs/DISPLAY_DATASET.md`, "The viewer"). The tab
+frames `www/tissuumaps/index.html` -- the TissUUmaps fork's page, rendered at packaging by
+`scripts/senior/export_tissuumaps_static.py page` and handed to the assembly script; it is
+never committed -- and sends it one donor's layer list over the app's own connection
+(`www/viewer-frame.js`). No address carries a donor, a layer or a tile-set name.
+
+Committed in `www/tissuumaps/`: `policy.js` (the page's first script: refuses an address that
+carries anything, and rebuilds every image address under the image folder from checked
+names), `startup.js` (the fork's inline start-up steps, run only after a layer list was
+accepted) and `policy.css` (hides the controls that fetch from outside, download the project
+or import local files). The fork's own scripts are not changed. Without a viewer in the
+manifest, or without the page in the bundle, the tab says which. There is no live TissUUmaps
+server in the app, and no production code may start one.
+
 ## Artwork
 
 The MultiPlex5000 logo (`www/multiplex5000-*.svg`) and the round icons (`www/retro/*.svg`) are

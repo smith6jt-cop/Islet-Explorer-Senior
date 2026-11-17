@@ -28,25 +28,3 @@ ie_tab_server <- function(id, tab_key, ctx) {
     invisible(NULL)
   })
 }
-
-# ---- the Viewer tab ----------------------------------------------------------
-# The dataset's manifest says which viewer backend it carries. With none, the tab says so in
-# the manifest's own sentence; it does not offer a viewer with nothing to show.
-
-ie_viewer_ui <- function(id) {
-  viewer <- ie_release()$viewer %||% list(backend = "none")
-  if (identical(viewer$backend, "none") || !length(viewer$layers)) {
-    return(div(
-      class = "ie-card-stack",
-      div(class = "ie-card", `data-card-id` = "viewer_note",
-          tags$h3(class = "ie-card-title", "Viewer"),
-          ie_art_row("tab-viewer", ie_callout(tone = "note", tags$p(
-            viewer$note %||% "The images are not on this site yet."))))
-    ))
-  }
-  div(class = "ie-card-stack",
-      div(class = "ie-card", `data-card-id` = "viewer_note",
-          tags$h3(class = "ie-card-title", "Viewer"),
-          ie_callout(tone = "warn", tags$p(
-            "This dataset names viewer layers, and this version of the app has no viewer to show them."))))
-}
