@@ -7,7 +7,6 @@ computed for checking against the release's own records. Column names below are 
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Callable
 
 import numpy as np
@@ -16,6 +15,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
+from .built import Built, BuiltTable, plain as _plain
 from .sources import ExportError, PinnedSource, excluded_on_platform
 
 MODALITY = "PhenoCycler"
@@ -70,6 +70,12 @@ NEVER_EXPORTED = frozenset({
     "cell_class", "is_endocrine", "endocrine_route"})
 NEVER_EXPORTED_PREFIXES = ("rank_", "previous_", "source_")
 
+#: The totals held to the release's own records, and the words a report uses for each.
+TOTALS = ("donors", "cells", "islets", "fitted_islets", "zero_immune_islets")
+TOTAL_WORDS = {
+    "donors": "donors", "cells": "cells", "islets": "islets", "fitted_islets": "fitted islets",
+    "zero_immune_islets": "islets at measured zero"}
+
 UNITS = {
     "donors": "donor",
     "donor_composition": "donor x level x label",
@@ -87,38 +93,8 @@ def never_exported(columns) -> list[str]:
             if c in NEVER_EXPORTED or c.startswith(NEVER_EXPORTED_PREFIXES)]
 
 
-@dataclass
-class BuiltTable:
-    table: pa.Table
-    unit: str
-    source: str
-
-
-@dataclass
-class Built:
-    """One release, read and held in memory; nothing has been written."""
-
-    descriptor: dict
-    records: dict[str, int]
-    tables: dict[str, BuiltTable]
-    label_sets: dict[str, list[str]]
-    removed: list[str] = field(default_factory=list)
-
-
 def _name(short: str) -> str:
     return f"{PREFIX}_{short}"
-
-
-def _plain(table: pa.Table) -> pa.Table:
-    """The same rows with ordinary string columns and no schema metadata, so the written file
-    depends on nothing but its values."""
-    fields = []
-    for item in table.schema:
-        kind = item.type
-        if pa.types.is_large_string(kind) or pa.types.is_dictionary(kind):
-            kind = pa.string()
-        fields.append(pa.field(item.name, kind))
-    return table.cast(pa.schema(fields)).replace_schema_metadata(None).combine_chunks()
 
 
 def _select(table: pa.Table, columns, source: str) -> pa.Table:
@@ -231,7 +207,7 @@ def read_roster(source: PinnedSource) -> pa.Table:
     return _plain(table)
 
 
-def read_records(source: PinnedSource) -> dict[str, int]:
+def read_records(source: PinnedSource, extras=None) -> dict[str, int]:
     """The release's own totals, each from the file that records it."""
     records = {}
     for total, (name, key) in RECORDS.items():
@@ -242,7 +218,7 @@ def read_records(source: PinnedSource) -> dict[str, int]:
     return records
 
 
-def build(source: PinnedSource,
+def build(source: PinnedSource, extras=None,
           excluded: Callable[[str, str], bool] | None = None) -> Built:
     """Read one pinned release into the contract's tables. Writes nothing."""
     excluded = excluded or excluded_on_platform

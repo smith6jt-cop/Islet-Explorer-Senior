@@ -7,6 +7,14 @@
         --viewer-note "<sentence shown on the Viewer tab>"
     export_display_dataset.py verify <data folder> --source ... [--domain ...]
 
+A release that needs more than its own folder takes it as arguments too (the Xenium release):
+
+    --layer <key>.<layer>=<folder>,<sha256 of the layer's pinned file>
+    --layer-note <key>.<layer>="<the sentence a card prints about it>"
+    --cohort-profile <the profile that declares donor aliases and status spellings>
+    --donor-status <name>=<file>,<sha256>
+    --status-note <key>="<why that release has its status>"
+
 The contract is ``docs/DISPLAY_DATASET.md``. Sources are arguments: no release id, donor,
 cohort size or label is written in this code. A source whose descriptor hash or id differs
 from its pin stops the run; so does a source file that changes while it is read. Rows are
@@ -24,16 +32,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from display_export import labels, manifest, phenocycler, probe_image  # noqa: E402
+from display_export import labels, manifest, phenocycler, probe_image, xenium  # noqa: E402
 from display_export.sources import (  # noqa: E402
-    ExportError, PinnedSource, parse_source, sha256_bytes, sha256_file)
+    ExportError, Extras, PinnedSource, parse_extras, parse_source, sha256_bytes, sha256_file)
 
-#: source key -> the module that knows that kind of release.
-ADAPTERS = {"phenocycler": phenocycler}
-TOTALS = ("donors", "cells", "islets", "fitted_islets", "zero_immune_islets")
-TOTAL_WORDS = {
-    "donors": "donors", "cells": "cells", "islets": "islets", "fitted_islets": "fitted islets",
-    "zero_immune_islets": "islets at measured zero"}
+#: source key -> the module that knows that kind of release. Each names its own totals.
+ADAPTERS = {"phenocycler": phenocycler, "xenium": xenium}
 _DATASET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _ABSOLUTE = re.compile(r"(?:^|[\s\"'=(])(?:/[^\s/]+/|[A-Za-z]:\\)")
 
@@ -42,7 +46,13 @@ _ABSOLUTE = re.compile(r"(?:^|[\s\"'=(])(?:/[^\s/]+/|[A-Za-z]:\\)")
 # reading the sources
 # ---------------------------------------------------------------------------------------------
 
-def read_sources(arguments: list[str]) -> dict[str, tuple[PinnedSource, object]]:
+def extras_of(args) -> Extras:
+    return parse_extras(args.layer, getattr(args, "layer_note", []), args.cohort_profile,
+                        args.donor_status)
+
+
+def read_sources(arguments: list[str],
+                 extras: Extras | None = None) -> dict[str, tuple[PinnedSource, object]]:
     """source key -> (the pinned source, what its adapter built from it). Nothing is written."""
     if not arguments:
         raise ExportError("no --source was given")
@@ -55,8 +65,22 @@ def read_sources(arguments: list[str]) -> dict[str, tuple[PinnedSource, object]]
             raise ExportError(f"--source {spec.key}: no exporter for that kind of release; "
                               f"known: {', '.join(sorted(ADAPTERS))}")
         source = PinnedSource(spec)
-        out[spec.key] = (source, ADAPTERS[spec.key].build(source))
+        out[spec.key] = (source, ADAPTERS[spec.key].build(source, extras))
+    unused = sorted(set((extras or Extras()).layers) - set(out))
+    if unused:
+        raise ExportError(f"--layer names release(s) that were not given as a --source: {unused}")
     return out
+
+
+def recheck(sources) -> None:
+    """Hash once more everything that was read: the release folders and what lies outside them."""
+    for source, built in sources.values():
+        source.recheck()
+        for item in built.watched:
+            if isinstance(item, PinnedSource):
+                item.recheck()
+            elif sha256_file(item[0]) != item[1]:
+                raise ExportError(f"{item[0].name} changed while it was being read")
 
 
 def held_to_records(key: str, built) -> list[str]:
@@ -66,10 +90,10 @@ def held_to_records(key: str, built) -> list[str]:
     tables = {name: item.table for name, item in built.tables.items()}
     problems = [f"{key}: {text}" for text in adapter.consistency(tables)]
     found = adapter.totals(tables)
-    for total in TOTALS:
+    for total in adapter.TOTALS:
         if found[total] != built.records[total]:
             problems.append(
-                f"{key}: {TOTAL_WORDS[total]}: the release records {built.records[total]:,}, "
+                f"{key}: {adapter.TOTAL_WORDS[total]}: the release records {built.records[total]:,}, "
                 f"the tables hold {found[total]:,}")
     if built.removed and problems:
         problems.insert(0, f"{key}: removed by the central exclusion on "
@@ -113,15 +137,21 @@ def describe(sources, out: Path | None) -> list[str]:
         for name, item in built.tables.items():
             lines.append(f"  {f'tables/{name}.parquet':<40} {item.table.num_rows:>9,} rows  "
                          f"{item.table.num_columns:>2} columns  <- {item.source}")
-        for total in TOTALS:
-            lines.append(f"  {TOTAL_WORDS[total]:<24} release records {built.records[total]:>12,}")
+        for total in ADAPTERS[key].TOTALS:
+            lines.append(f"  {ADAPTERS[key].TOTAL_WORDS[total]:<26} release records "
+                         f"{built.records[total]:>12,}")
+        for layer in built.layers:
+            lines.append(f"  layer {layer['name']}: {layer['id']}  sha256 {layer['sha256']} "
+                         "(matches the pin)")
+        for note in built.notes:
+            lines.append(f"  {note}")
     lines.append(f"{probe_image.RELATIVE_PATH}  synthetic, {len(probe_image.probe_bytes()):,} bytes")
     lines.append(manifest.MANIFEST_NAME)
     return lines
 
 
 def command_plan(args) -> int:
-    sources = read_sources(args.source)
+    sources = read_sources(args.source, extras_of(args))
     problems = [p for key, (_, built) in sources.items() for p in held_to_records(key, built)]
     print("\n".join(describe(sources, args.out)))
     if args.domain is not None or args.allow_undeclared_labels:
@@ -129,8 +159,7 @@ def command_plan(args) -> int:
             print(check_labels(all_label_sets(sources), args.domain, args.allow_undeclared_labels))
         except ExportError as error:
             problems.append(str(error))
-    for source, _ in sources.values():
-        source.recheck()
+    recheck(sources)
     for problem in problems:
         print(f"WOULD STOP: {problem}", file=sys.stderr)
     print("plan: nothing was written" + ("" if not problems else "; an export would stop"))
@@ -146,7 +175,7 @@ def _refuse_flags(args) -> None:
         raise ExportError("--production refuses --allow-dirty and --allow-undeclared-labels")
     if args.status not in manifest.STATUSES:
         raise ExportError(f"--status must be one of {', '.join(manifest.STATUSES)}")
-    for name in ("status_note", "viewer_note", "dataset_id"):
+    for name in ("viewer_note", "dataset_id"):
         if not (getattr(args, name) or "").strip():
             raise ExportError(f"--{name.replace('_', '-')} is required and may not be empty")
     if not _DATASET_ID.match(args.dataset_id):
@@ -157,9 +186,32 @@ def _refuse_flags(args) -> None:
         raise ExportError(f"refusing: {args.out} exists and is not empty")
 
 
+def status_notes(arguments: list[str], keys: list[str]) -> dict[str, str]:
+    """release key -> its status note. ``<key>=<sentence>`` is that release's; a sentence with
+    no release key in front is the note of every release that has none of its own."""
+    own: dict[str, str] = {}
+    general = None
+    for text in arguments:
+        key, sep, note = text.partition("=")
+        if sep and key.strip() in keys:
+            if key.strip() in own:
+                raise ExportError(f"--status-note {key.strip()} was given twice")
+            own[key.strip()] = note.strip()
+        elif general is not None:
+            raise ExportError("--status-note was given twice without a release key")
+        else:
+            general = text.strip()
+    for key in keys:
+        own.setdefault(key, general or "")
+        if not own[key]:
+            raise ExportError(f"--status-note is required for release {key} and may not be empty")
+    return own
+
+
 def write_dataset(folder: Path, sources, args, commit: str, dirty: bool) -> dict:
     """Write the whole dataset into ``folder`` (which must be new) and return its manifest."""
     releases, tables, files = {}, {}, {}
+    notes = status_notes(args.status_note, list(sources))
     for key, (source, built) in sources.items():
         adapter = ADAPTERS[key]
         about = f"about/{key}.json"
@@ -171,12 +223,14 @@ def write_dataset(folder: Path, sources, args, commit: str, dirty: bool) -> dict
             "release_id": source.spec.release_id,
             "modality": adapter.MODALITY,
             "status": args.status,
-            "status_note": args.status_note.strip(),
+            "status_note": notes[key],
             "descriptor": about,
             "descriptor_sha256": source.spec.descriptor_sha256,
-            "counts": {total: built.records[total] for total in TOTALS},
-            "layers": [],
+            "counts": {total: built.records[total] for total in adapter.TOTALS},
+            "layers": built.layers,
         }
+        if built.inputs:
+            releases[key]["inputs"] = built.inputs
         for name, item in built.tables.items():
             if name in tables:
                 raise ExportError(f"table {name} comes from two releases")
@@ -215,7 +269,9 @@ def command_export(args) -> int:
             "refusing: the exporter or a domain file differs from the commit the manifest would "
             f"name ({', '.join(manifest.WATCHED)}). Commit first; --allow-dirty writes "
             "git_dirty: true, which no release accepts.")
-    sources = read_sources(args.source)
+    extras = extras_of(args)
+    status_notes(args.status_note, [parse_source(text).key for text in args.source])
+    sources = read_sources(args.source, extras)
     problems = [p for key, (_, built) in sources.items() for p in held_to_records(key, built)]
     if problems:
         raise ExportError("nothing was written:\n  " + "\n  ".join(problems))
@@ -228,8 +284,7 @@ def command_export(args) -> int:
     partial.mkdir()
     try:
         document = write_dataset(partial, sources, args, commit, dirty)
-        for source, _ in sources.values():
-            source.recheck()
+        recheck(sources)
         if args.out.exists():
             args.out.rmdir()            # empty, checked above; anything else fails here
         os.rename(partial, args.out)
@@ -259,11 +314,12 @@ def _strings(value):
 
 
 def verify(folder: Path, source_arguments: list[str], domain: Path | None,
-           allow_dirty: bool = False) -> tuple[list[str], list[str]]:
+           allow_dirty: bool = False, extras: Extras | None = None) -> tuple[list[str], list[str]]:
     """(lines to print, problems). Re-hashes every table and file against the manifest and the
     source descriptor against the pin, and sets the release's own totals beside the totals
     recomputed from the exported tables."""
     lines: list[str] = []
+    extras = extras or Extras()
     document = manifest.load(folder)
     problems = manifest.envelope_problems(document, allow_dirty)
     display = document.get("display") or {}
@@ -331,7 +387,13 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
         try:
             source = PinnedSource(spec)
             source.check_pin(adapter.DESCRIPTOR, adapter.DESCRIPTOR_ID_KEY)
-            records = adapter.read_records(source)
+            for layer in release.get("layers") or []:
+                given = extras.layer(key, layer["name"])
+                if given.sha256 != layer["sha256"]:
+                    raise ExportError(f"{key}: layer {layer['name']}: the manifest's sha256 is "
+                                      "not the pin given")
+                lines.append(f"  layer {layer['name']}: {layer['id']}  sha256 {layer['sha256']}")
+            records = adapter.read_records(source, extras)
         except ExportError as error:
             problems.append(str(error))
             continue
@@ -363,15 +425,15 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
         if present_excluded:
             problems.append(f"{key}: centrally excluded donor(s) are in the tables: "
                             f"{', '.join(present_excluded)}")
-        lines.append(f"  {'total':<24} {'release record':>14} {'exported tables':>16} {'manifest':>12}")
-        for total in TOTALS:
+        lines.append(f"  {'total':<26} {'release record':>14} {'exported tables':>16} {'manifest':>12}")
+        for total in adapter.TOTALS:
             listed = (release.get("counts") or {}).get(total)
             same = found[total] == records[total] == listed
             shown = f"{listed:,}" if isinstance(listed, int) else "absent"
-            lines.append(f"  {TOTAL_WORDS[total]:<24} {records[total]:>14,} {found[total]:>16,} "
+            lines.append(f"  {adapter.TOTAL_WORDS[total]:<26} {records[total]:>14,} {found[total]:>16,} "
                          f"{shown:>12}  {'same' if same else 'DIFFERENT'}")
             if not same:
-                problems.append(f"{key}: {TOTAL_WORDS[total]}: release record {records[total]}, "
+                problems.append(f"{key}: {adapter.TOTAL_WORDS[total]}: release record {records[total]}, "
                                 f"exported tables {found[total]}, manifest {listed}")
         for name in sorted(present):
             stem = Path(name).name
@@ -396,7 +458,8 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
 
 
 def command_verify(args) -> int:
-    lines, problems = verify(args.folder, args.source, args.domain, args.allow_dirty)
+    lines, problems = verify(args.folder, args.source, args.domain, args.allow_dirty,
+                             extras_of(args))
     print("\n".join(lines))
     for problem in problems:
         print(f"ERROR: {problem}", file=sys.stderr)
@@ -410,10 +473,21 @@ def parser() -> argparse.ArgumentParser:
     top = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = top.add_subparsers(dest="command", required=True)
 
+    def extra(sub):
+        sub.add_argument("--layer", action="append", default=[], metavar="KEY.LAYER=FOLDER,SHA256",
+                         help="something applied on top of a release, pinned by one file's hash")
+        sub.add_argument("--cohort-profile", type=Path,
+                         help="the profile that declares donor aliases and status spellings")
+        sub.add_argument("--donor-status", action="append", default=[], metavar="NAME=FILE,SHA256",
+                         help="a recorded source of disease status; repeat for each")
+
     def common(sub, out_required: bool):
         sub.add_argument("--source", action="append", default=[], metavar="KEY=FOLDER,ID,SHA256",
                          help="a pinned release; repeat for each")
         sub.add_argument("--domain", type=Path, help="the domain file that declares every label")
+        extra(sub)
+        sub.add_argument("--layer-note", action="append", default=[], metavar="KEY.LAYER=SENTENCE",
+                         help="the sentence a card prints about a layer")
         sub.add_argument("--out", type=Path, required=out_required,
                          help="<staging>/<dataset id>/data")
         sub.add_argument("--allow-undeclared-labels", action="store_true",
@@ -427,7 +501,9 @@ def parser() -> argparse.ArgumentParser:
     common(export, out_required=True)
     export.add_argument("--dataset-id", required=True)
     export.add_argument("--status", default=manifest.STATUSES[0], choices=manifest.STATUSES)
-    export.add_argument("--status-note", required=True, help="one sentence: why it has that status")
+    export.add_argument("--status-note", required=True, action="append", metavar="[KEY=]SENTENCE",
+                        help="one sentence: why a release has that status; repeat with "
+                             "<key>= in front for a release with a note of its own")
     export.add_argument("--viewer-note", required=True, help="the sentence the Viewer tab shows")
     export.add_argument("--allow-dirty", action="store_true",
                         help="write git_dirty: true; refused with --production")
@@ -439,6 +515,7 @@ def parser() -> argparse.ArgumentParser:
     check.add_argument("folder", type=Path)
     check.add_argument("--source", action="append", default=[], metavar="KEY=FOLDER,ID,SHA256")
     check.add_argument("--domain", type=Path)
+    extra(check)
     check.add_argument("--allow-dirty", action="store_true",
                        help="do not fail on git_dirty: true (a test export)")
     check.set_defaults(run=command_verify)

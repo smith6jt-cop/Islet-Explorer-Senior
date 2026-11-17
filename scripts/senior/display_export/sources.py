@@ -59,6 +59,93 @@ def parse_source(text: str) -> SourceSpec:
     return SourceSpec(key, Path(folder), release_id.strip(), digest)
 
 
+def parse_pinned(text: str, flag: str) -> tuple[str, Path, str]:
+    """``name=path,sha256`` -> (name, path, sha256). The path may hold commas; the hash may not."""
+    name, sep, rest = text.partition("=")
+    parts = rest.rsplit(",", 1)
+    if not sep or not name or len(parts) != 2 or not all(parts):
+        raise ExportError(f"{flag} {text!r}: expected <name>=<path>,<sha256>")
+    digest = parts[1].strip().lower()
+    if not _HEX64.match(digest):
+        raise ExportError(f"{flag} {text!r}: the sha256 is not 64 hex characters")
+    return name.strip(), Path(parts[0]), digest
+
+
+@dataclass(frozen=True)
+class PinnedFile:
+    """One file outside the release that an export reads, and the hash it must have."""
+
+    name: str
+    path: Path
+    sha256: str
+
+    def checked(self) -> Path:
+        if not self.path.is_file():
+            raise ExportError(f"{self.name}: the file {self.path.name} does not exist")
+        found = sha256_file(self.path)
+        if found != self.sha256:
+            raise ExportError(f"{self.name}: {self.path.name} has sha256 {found}, but the pin is "
+                              f"{self.sha256}; nothing was written.")
+        return self.path
+
+
+@dataclass(frozen=True)
+class Layer:
+    """Something applied on top of a release: a folder, the hash its pinned file must have and
+    the sentence a card prints about it."""
+
+    release: str
+    name: str
+    folder: Path
+    sha256: str
+    note: str = ""
+
+
+@dataclass
+class Extras:
+    """What a release needs beyond its own folder. Every item is an argument."""
+
+    layers: dict[str, dict[str, Layer]] = field(default_factory=dict)
+    cohort_profile: Path | None = None
+    donor_status: list[PinnedFile] = field(default_factory=list)
+
+    def layer(self, release: str, name: str) -> Layer:
+        found = self.layers.get(release, {}).get(name)
+        if found is None:
+            raise ExportError(f"source {release}: needs --layer {release}.{name}=<folder>,<sha256>")
+        return found
+
+
+def parse_extras(layers: list[str], notes: list[str], cohort_profile: Path | None,
+                 donor_status: list[str]) -> Extras:
+    """The ``--layer``, ``--layer-note``, ``--cohort-profile`` and ``--donor-status`` arguments."""
+    said: dict[str, str] = {}
+    for text in notes:
+        key, sep, note = text.partition("=")
+        if not sep or not note.strip():
+            raise ExportError(f"--layer-note {text!r}: expected <release>.<layer>=<sentence>")
+        said[key.strip()] = note.strip()
+    extras = Extras(cohort_profile=cohort_profile)
+    for text in layers:
+        key, folder, digest = parse_pinned(text, "--layer")
+        release, dot, name = key.partition(".")
+        if not dot or not _KEY.match(release) or not _KEY.match(name):
+            raise ExportError(f"--layer {text!r}: expected <release>.<layer>=<folder>,<sha256>")
+        if name in extras.layers.setdefault(release, {}):
+            raise ExportError(f"--layer {key} was given twice")
+        extras.layers[release][name] = Layer(release, name, folder, digest, said.pop(key, ""))
+    if said:
+        raise ExportError(f"--layer-note names layer(s) that were not given: {sorted(said)}")
+    seen = set()
+    for text in donor_status:
+        name, path, digest = parse_pinned(text, "--donor-status")
+        if name in seen:
+            raise ExportError(f"--donor-status {name} was given twice")
+        seen.add(name)
+        extras.donor_status.append(PinnedFile(name, path, digest))
+    return extras
+
+
 @dataclass
 class PinnedSource:
     """A source folder whose every read is recorded with the hash the file had when read."""
@@ -109,12 +196,17 @@ class PinnedSource:
                 f"source {self.spec.key}: changed while it was being read: {', '.join(changed)}")
 
 
-def excluded_on_platform(donor: str, platform: str) -> bool:
-    """The central exclusion, asked of this checkout's ``multiplex5000.cohort``. It can only
-    remove a donor; the list itself is never restated here."""
+def core_package() -> None:
+    """Make this checkout's ``multiplex5000`` importable."""
     core = str(REPO / "core" / "multiplex5000")
     if core not in sys.path:
         sys.path.insert(0, core)
+
+
+def excluded_on_platform(donor: str, platform: str) -> bool:
+    """The central exclusion, asked of this checkout's ``multiplex5000.cohort``. It can only
+    remove a donor; the list itself is never restated here."""
+    core_package()
     from multiplex5000 import cohort
 
     return bool(cohort.excluded_on(donor, platform))
