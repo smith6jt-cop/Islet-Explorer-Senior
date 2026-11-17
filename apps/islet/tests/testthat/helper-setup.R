@@ -93,7 +93,17 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
                       is_root_cluster = c(TRUE, FALSE, TRUE, FALSE, TRUE), stringsAsFactors = FALSE)
   edges <- data.frame(donor = c("A1", "B2"), source = "0", target = "1", connectivity = 0.5,
                       in_tree = TRUE, stringsAsFactors = FALSE)
-  frames <- list(pc_donors = donors, pc_donor_composition = composition, pc_islets = islets,
+  # Donor C3 has no measurement of marker M3: unavailable for it, not a zero.
+  donor_markers <- expand.grid(donor = donors$donor, label = c("Alpha", "Beta", "Exocrine", "Immune"),
+                               marker = c("M1", "M2", "M3"), stringsAsFactors = FALSE)
+  donor_markers <- donor_markers[!(donor_markers$donor == "C3" & donor_markers$marker == "M3"), ]
+  donor_markers$disease <- donors$disease[match(donor_markers$donor, donors$donor)]
+  donor_markers$level <- "primary"
+  donor_markers$n_measured <- 100L
+  donor_markers$n_positive <- as.integer((seq_len(nrow(donor_markers)) * 13) %% 101)
+  donor_markers$positive_fraction <- donor_markers$n_positive / donor_markers$n_measured
+  donor_markers$mean_scaled <- donor_markers$positive_fraction / 2
+  frames <- list(pc_donors = donors, pc_donor_markers = donor_markers, pc_donor_composition = composition, pc_islets = islets,
                  pc_islet_composition = islet_composition, pc_trajectory_points = points,
                  pc_trajectory_nodes = nodes, pc_trajectory_edges = edges)
   if (!is.null(tables)) frames <- frames[tables]

@@ -22,7 +22,7 @@
 #   deploy/pubapps/vm-inspect.sh --self-test   anywhere
 set -u
 
-here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" && pwd -P)"
 
 if [[ "${1:-}" == --self-test ]]; then
   stub="${here}/tests/stub-vm"

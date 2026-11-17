@@ -91,6 +91,29 @@ test_that("every trajectory view holds one donor", {
   expect_equal(app$.pc_density_scale(0), 0)
 })
 
+test_that("marker cards hold one donor per signature and never draw a missing marker as zero", {
+  entry <- app$.pc_marker_levels(list(release = "phenocycler"))[[1]]
+  expect_identical(entry$level, "primary")
+  full <- app$pc_marker_rows("A1", entry)
+  expect_identical(unique(full$donor), "A1")
+  expect_identical(levels(full$marker), c("M1", "M2", "M3"))
+  expect_true(all(full$mean_within_marker >= 0 & full$mean_within_marker <= 1))
+  expect_equal(as.numeric(tapply(full$mean_within_marker, full$marker, max)), c(1, 1, 1))
+  short <- app$pc_marker_rows("C3", entry)
+  expect_identical(levels(short$marker), c("M1", "M2"))
+  for (measure in c("dotplot", "heatmap")) {
+    expect_s3_class(app$pc_marker_signature_figure(short, "C3", measure, "phenocycler"), "plotly")
+  }
+  grid <- app$pc_marker_availability()
+  expect_identical(nrow(grid), 9L)
+  expect_false(grid$measured[grid$donor == "C3" & grid$marker == "M3"])
+  expect_identical(sum(grid$measured), 8L)
+  expect_false(any(grid$shared_by_all[grid$marker == "M3"]))
+  expect_true(all(grid$shared_by_all[grid$marker != "M3"]))
+  expect_s3_class(app$pc_marker_availability_figure(grid, c(ND = "#1", "Aab+" = "#2", T1D = "#3"),
+                                                    "phenocycler"), "plotly")
+})
+
 test_that("every CSV header and every card frame names the release and its status", {
   card <- app$IE_CARDS[[1]]
   header <- app$ie_release_csv_header(card)

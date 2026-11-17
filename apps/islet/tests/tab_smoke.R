@@ -48,7 +48,7 @@ INSPECT_JS <- "
 run_smoke <- function() {
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   app <- AppDriver$new(if (is.null(url)) "." else url, name = "tab-smoke", seed = 20261116,
-                       load_timeout = 300000, timeout = 120000, height = 3400, width = 1600,
+                       load_timeout = 300000, timeout = 120000, height = 5200, width = 1600,
                        options = list(shiny.autoreload = FALSE))
   on.exit(try(app$stop(), silent = TRUE), add = TRUE)
   tabs <- unlist(app$get_js("Array.from(document.querySelectorAll('.ie-rail input[type=radio]')).map(el => el.value)"))
