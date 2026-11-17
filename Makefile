@@ -150,7 +150,7 @@ test-scripts: test-display
 # exclusion the one in THIS checkout's core/multiplex5000, whatever the environment has installed.
 test-display:
 	@echo "== scripts/senior/tests (display dataset)"
-	PYTHONPATH=$(REPO)/core/multiplex5000 $(PYTEST) -q -rfEs scripts/senior/tests/test_export_display_dataset.py scripts/senior/tests/test_export_display_xenium.py
+	PYTHONPATH=$(REPO)/core/multiplex5000 $(PYTEST) -q -rfEs scripts/senior/tests/test_export_display_dataset.py scripts/senior/tests/test_export_display_xenium.py scripts/senior/tests/test_export_tissuumaps_static.py
 
 geojson-outline:
 	@if [ "$(GO)" != "1" ]; then \

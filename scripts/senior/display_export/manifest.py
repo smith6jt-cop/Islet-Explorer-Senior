@@ -59,7 +59,7 @@ def read_tables(folder: Path, entries: dict) -> dict[str, pa.Table]:
     return {name: pq.read_table(folder / entry["path"]) for name, entry in entries.items()}
 
 
-def build(*, git_commit: str, git_dirty: bool, dataset_id: str, domain: str, viewer_note: str,
+def build(*, git_commit: str, git_dirty: bool, dataset_id: str, domain: str, viewer: dict,
           releases: dict, tables: dict, label_sets: dict, files: dict,
           expected_images: int) -> dict:
     return {
@@ -71,7 +71,7 @@ def build(*, git_commit: str, git_dirty: bool, dataset_id: str, domain: str, vie
             "schema": DISPLAY_SCHEMA,
             "dataset_id": dataset_id,
             "domain": domain,
-            "viewer": {"backend": "none", "note": viewer_note, "layers": []},
+            "viewer": viewer,
             "releases": releases,
             "tables": tables,
             "label_sets": label_sets,

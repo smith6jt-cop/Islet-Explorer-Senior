@@ -13,10 +13,14 @@ The display dataset is the one folder every card of the Senior app reads. It is 
   about/<release key>.json          the release's own descriptor, byte for byte
   tables/<table>.parquet
   images/range-probe.ome.tiff       one small synthetic image (see "The probe image")
+  images/t-<16 hex>/                one donor's viewer tiles, where the export was given any
+                                    (see "The viewer"): <n>.dzi, <n>_files/<level>/<x>_<y>.jpg
 ```
 
 `<staging>` on the workstation is `/data/io60-display/datasets`. Nothing else is in the folder.
-No file name carries a donor id.
+No file or folder name carries a donor id. `images/` is the image store: the one folder the
+site's web server answers by address, so it holds image files only -- the probe image, `.dzi`
+and `.jpg`.
 
 ## manifest.json
 
@@ -60,6 +64,8 @@ No file name carries a donor id.
   Everything of Senior's own is under `display`.
 - The file holds no timestamp, host name or absolute path, so a re-export from the same sources
   at the same commit gives identical bytes.
+- `viewer` is the block above when the export was given no image tiles, and the block of
+  "The viewer" when it was.
 - `status` is one of `provisional`, `candidate`, `accepted`. Nothing exported today is `accepted`.
 - `label_sets` lists every label present in the tables, by set. The app refuses to start in
   production when a label is not declared in the domain file; the exporter refuses to write one.
@@ -202,6 +208,76 @@ an open question, one folds it into Vascular), and neither names the release's
 `Endocrine (ambiguous subtype)`, `Endocrine (unresolved subtype)` or `Immune, class
 unspecified`. Until that is ruled on, the side-by-side donor card has only its Xenium half.
 
+## The viewer
+
+The Viewer tab shows images through the TissUUmaps page the app bundle carries
+(`www/tissuumaps/`, rendered from the pinned fork at packaging and never committed). There is
+no live server: the page asks the image store for Deep Zoom tiles, and the app hands it the
+layer list. `display.viewer` is what the app builds that list from.
+
+```json
+"viewer": {
+  "backend": "tissuumaps-static",
+  "note": "<sentence shown on the Viewer tab>",
+  "tile_format": {"layout": "deepzoom", "format": "jpg", "quality": 90, "tile_size": 1022, "overlap": 1},
+  "images": [
+    {"donor": "<id>", "release": "<release key>", "store": "t-<16 hex>",
+     "width": 0, "height": 0, "pixel_size_um": 0.0, "pixel_size_source": "<file of the release>",
+     "composite": "lighter", "tile_format": {"...": "as above"},
+     "tiles": 0, "files": 0, "bytes": 0, "tree_sha256": "<64 hex>",
+     "source": {"channel_images_sha256": "...", "project_sha256": "...",
+                "qupath_manifest_sha256": "...", "qupath_manifest_sha256_named_by_release": "...",
+                "viewer_fork_commit": "<40 hex>"},
+     "layers": [{"name": "<shown name>", "marker": "<the release's marker name>",
+                 "tiles": "<nn>.dzi", "color": "<r,g,b>", "opacity": 1.0, "visible": false,
+                 "in_release": true}]}
+  ],
+  "layers": ["<every layer name, once>"]
+}
+```
+
+- `backend` is `none` (the tab prints `note`) or `tissuumaps-static`. An unknown backend, an
+  image whose folder is missing, or a layer whose name, tile file or colour is not in this
+  shape stops the app at start-up (`ie_release_read`).
+- **A tile set** is one donor's whole panel: every channel, JPEG quality 90, 1022-pixel tiles
+  with one pixel of overlap, down to one pixel. Its folder is named after its own content
+  (`t-` and the first 16 hex characters of `tree_sha256`), never after the donor, and holds
+  `<nn>.dzi` and `<nn>_files/<level>/<column>_<row>.jpg` and nothing else. `tree_sha256` is
+  the sha256 of one `<sha256>  <path>` line per file, in byte order of the paths.
+- `tiles` must equal the number computed from `width`, `height` and the tile size, times the
+  number of layers (`display_export/viewer.py: tiles_per_channel`); `files` is that plus one
+  `.dzi` per layer. The exporter, `verify` and the release checker each recount.
+- `pixel_size_um` is the release's own record of that donor's image (PhenoCycler:
+  `islet_inflammation_method.json`, which the release descriptor pins by hash). The QuPath
+  manifest given to the tile export must say the same or nothing is cut.
+- A layer is tied to its channel **by name**: the workstation project's layer names a channel
+  image; that image's name is the spelling the builder gave one channel of the QuPath
+  manifest's channel map; `marker` is that channel's marker name as the release spells it.
+  The number in a file name never picks a channel. `name` is `marker` plus the note the
+  project carries (a failed stain). `in_release` says whether the release measured that
+  marker for that donor; a channel it did not measure is still shown. `color`, `opacity`,
+  `visible` and `composite` are the workstation project's.
+- The tiles are cut from the 8-bit, contrast-stretched channel images the workstation
+  builder extracts. They are for looking; no measurement is read from them.
+- `expected_images` counts OME-TIFF files only, so it stays 1.
+- Nothing in the block is an address or a path. The app sends the page a tile-set name and
+  numbered file names over its own connection; the page rebuilds every image address under
+  the image folder and refuses anything else (`www/tissuumaps/policy.js`).
+
+Two commands make it (`scripts/senior/export_tissuumaps_static.py`):
+
+```text
+export_tissuumaps_static.py tiles --donor <id> --channels <per-channel images> --project <.tmap>
+    --source phenocycler=<folder>,<id>,<sha256> --qupath-manifest <file>,<sha256>
+    --store <image-store folder> --record <record.json outside the store>
+export_display_dataset.py export ... --viewer-image <record.json>,<sha256> --viewer-store <folder>
+```
+
+`export` holds each tile set to its record and to the pinned release it was cut for, then puts
+it into `images/` by hard link (two folder entries for one stored file) where the store and the
+dataset are on one file system. `export_tissuumaps_static.py page` renders the page for
+`deploy/pubapps/assemble-app-source.sh --viewer-page`; see `deploy/DEPLOY.md`.
+
 ## The probe image
 
 The CODEX release tools require at least one `*.ome.tiff` in a data release. No real image is
@@ -212,7 +288,8 @@ declared under `display.files` and counted in `expected_images`.
 ## Checks
 
 `export_display_dataset.py verify <data folder> --source phenocycler=<folder>,<release id>,<sha256>`
-re-hashes every table against the manifest, re-hashes the source descriptor against the pin, and
+re-hashes every table and every viewer tile against the manifest, recounts the tiles from each
+image's size, re-hashes the source descriptor against the pin, and
 prints the release's own totals (donors, cells, islets, fitted islets, islets at measured zero)
 beside the totals recomputed from the exported tables. A difference is an error.
 

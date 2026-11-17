@@ -7,6 +7,11 @@
         --viewer-note "<sentence shown on the Viewer tab>"
     export_display_dataset.py verify <data folder> --source ... [--domain ...]
 
+Image tiles for the Viewer tab (cut by ``export_tissuumaps_static.py tiles``) are named by their
+record; ``export`` links each tile set into ``images/`` and lists it under ``display.viewer``:
+
+    --viewer-image <record.json>,<sha256 of the record>   --viewer-store <image-store folder>
+
 A release that needs more than its own folder takes it as arguments too (the Xenium release):
 
     --layer <key>.<layer>=<folder>,<sha256 of the layer's pinned file>
@@ -32,7 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from display_export import labels, manifest, phenocycler, probe_image, xenium  # noqa: E402
+from display_export import labels, manifest, phenocycler, probe_image, viewer, xenium  # noqa: E402
 from display_export.sources import (  # noqa: E402
     ExportError, Extras, PinnedSource, parse_extras, parse_source, sha256_bytes, sha256_file)
 
@@ -70,6 +75,18 @@ def read_sources(arguments: list[str],
     if unused:
         raise ExportError(f"--layer names release(s) that were not given as a --source: {unused}")
     return out
+
+
+def viewer_records(args, sources) -> list[dict]:
+    """The tile sets named on the command line, each held to its folder in the image store and
+    to the pinned release it was cut for."""
+    releases = {}
+    for key, (source, built) in sources.items():
+        donors = {d for item in built.tables.values() if "donor" in item.table.column_names
+                  for d in item.table["donor"].to_pylist()}
+        releases[key] = (source.spec.release_id, source.spec.descriptor_sha256, donors)
+    return viewer.read_arguments(getattr(args, "viewer_image", []) or [],
+                                 getattr(args, "viewer_store", None), releases)
 
 
 def recheck(sources) -> None:
@@ -126,7 +143,7 @@ def check_labels(label_sets, domain: Path | None, allow_undeclared: bool) -> str
 # plan
 # ---------------------------------------------------------------------------------------------
 
-def describe(sources, out: Path | None) -> list[str]:
+def describe(sources, out: Path | None, records: list[dict] | None = None) -> list[str]:
     lines = [f"target folder: {out if out is not None else '(none given)'}"]
     for key, (source, built) in sources.items():
         lines.append(f"release {key}: {source.spec.release_id}  descriptor sha256 "
@@ -146,6 +163,11 @@ def describe(sources, out: Path | None) -> list[str]:
         for note in built.notes:
             lines.append(f"  {note}")
     lines.append(f"{probe_image.RELATIVE_PATH}  synthetic, {len(probe_image.probe_bytes()):,} bytes")
+    for record in records or []:
+        lines.append(f"images/{record['store']}/  viewer tiles of one donor of release "
+                     f"{record['release']}: {len(record['layers'])} channels, "
+                     f"{record['tiles']:,} tile files (as computed from "
+                     f"{record['width']} x {record['height']} pixels), {record['bytes']:,} bytes")
     lines.append(manifest.MANIFEST_NAME)
     return lines
 
@@ -153,7 +175,12 @@ def describe(sources, out: Path | None) -> list[str]:
 def command_plan(args) -> int:
     sources = read_sources(args.source, extras_of(args))
     problems = [p for key, (_, built) in sources.items() for p in held_to_records(key, built)]
-    print("\n".join(describe(sources, args.out)))
+    try:
+        records = viewer_records(args, sources)
+    except ExportError as error:
+        records = []
+        problems.append(str(error))
+    print("\n".join(describe(sources, args.out, records)))
     if args.domain is not None or args.allow_undeclared_labels:
         try:
             print(check_labels(all_label_sets(sources), args.domain, args.allow_undeclared_labels))
@@ -208,7 +235,8 @@ def status_notes(arguments: list[str], keys: list[str]) -> dict[str, str]:
     return own
 
 
-def write_dataset(folder: Path, sources, args, commit: str, dirty: bool) -> dict:
+def write_dataset(folder: Path, sources, args, commit: str, dirty: bool,
+                  records: list[dict] | None = None) -> dict:
     """Write the whole dataset into ``folder`` (which must be new) and return its manifest."""
     releases, tables, files = {}, {}, {}
     notes = status_notes(args.status_note, list(sources))
@@ -251,10 +279,20 @@ def write_dataset(folder: Path, sources, args, commit: str, dirty: bool) -> dict
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(probe)
     files[probe_image.RELATIVE_PATH] = {"sha256": sha256_bytes(probe), "role": probe_image.ROLE}
+    for record in records or []:
+        # A tile set goes into the image folder under its opaque name, file for file.
+        how = viewer.link_tree(args.viewer_store / record["store"],
+                               folder / "images" / record["store"])
+        problems = viewer.folder_problems(folder / "images" / record["store"], record,
+                                          hash_files=how != "linked")
+        if problems:
+            raise ExportError("the tile set in the dataset is not its record:\n  "
+                              + "\n  ".join(problems))
     document = manifest.build(
         git_commit=commit, git_dirty=dirty, dataset_id=args.dataset_id,
         domain=args.domain.name if args.domain is not None else "",
-        viewer_note=args.viewer_note.strip(), releases=releases, tables=tables,
+        viewer=viewer.block(args.viewer_note.strip(), records or []), releases=releases,
+        tables=tables,
         label_sets=all_label_sets(sources), files=files,
         expected_images=sum(1 for name in files if name.endswith(".ome.tiff")))
     (folder / manifest.MANIFEST_NAME).write_bytes(manifest.dumps(document))
@@ -276,6 +314,7 @@ def command_export(args) -> int:
     if problems:
         raise ExportError("nothing was written:\n  " + "\n  ".join(problems))
     label_line = check_labels(all_label_sets(sources), args.domain, args.allow_undeclared_labels)
+    records = viewer_records(args, sources)
 
     partial = args.out.with_name(args.out.name + ".partial")
     if partial.exists():
@@ -283,7 +322,7 @@ def command_export(args) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     partial.mkdir()
     try:
-        document = write_dataset(partial, sources, args, commit, dirty)
+        document = write_dataset(partial, sources, args, commit, dirty, records)
         recheck(sources)
         if args.out.exists():
             args.out.rmdir()            # empty, checked above; anything else fails here
@@ -291,7 +330,7 @@ def command_export(args) -> int:
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise
-    print("\n".join(describe(sources, args.out)))
+    print("\n".join(describe(sources, args.out, records)))
     print(label_line)
     print(f"exported {document['display']['dataset_id']} at commit {commit}"
           + ("  (git_dirty: true -- not usable for a release)" if dirty else ""))
@@ -311,6 +350,52 @@ def _strings(value):
     elif isinstance(value, list):
         for item in value:
             yield from _strings(item)
+
+
+def verify_viewer(folder: Path, display: dict, present: set[str]) -> tuple[set[str], list[str], list[str]]:
+    """(the files that are viewer tiles, problems, lines). Every tile set the manifest lists
+    is held to its entry: only tiles, the count computed from the image's size, the recorded
+    bytes and content hash. A tile's name is coordinates, so it is not held to the donor-id
+    rule; its folder's name is."""
+    block = display.get("viewer")
+    if not isinstance(block, dict) or block.get("backend") not in (viewer.BACKEND_NONE, viewer.BACKEND):
+        return set(), ["display.viewer is missing or names an unknown backend"], []
+    if not isinstance(block.get("note"), str) or not block["note"].strip():
+        return set(), ["display.viewer.note is missing"], []
+    images = block.get("images") or []
+    if block["backend"] == viewer.BACKEND_NONE:
+        return set(), (["display.viewer: backend none but images are listed"] if images else []), []
+    problems, lines, tiles, stores, names = [], [], set(), set(), []
+    releases = display.get("releases", {})
+    if block.get("tile_format") != viewer.TILE_FORMAT:
+        problems.append("display.viewer.tile_format is not the contract's")
+    if not images:
+        problems.append(f"display.viewer: backend {viewer.BACKEND} with no image")
+    for entry in images:
+        release = releases.get(entry.get("release") if isinstance(entry, dict) else None)
+        if release is None:
+            problems.append("display.viewer: an image names a release the manifest does not hold")
+            continue
+        record = dict(entry, release_id=release.get("release_id"),
+                      release_descriptor_sha256=release.get("descriptor_sha256"))
+        found = viewer.folder_problems(folder / "images" / str(entry.get("store")), record)
+        problems += [f"display.viewer: {text}" for text in found]
+        if found:
+            continue
+        if entry["store"] in stores:
+            problems.append("display.viewer: two images name one tile set")
+        stores.add(entry["store"])
+        prefix = f"images/{entry['store']}/"
+        tiles |= {name for name in present if name.startswith(prefix)}
+        for layer in entry["layers"]:
+            if layer["name"] not in names:
+                names.append(layer["name"])
+        lines.append(f"viewer tiles {entry['store']}: {len(entry['layers'])} channels, "
+                     f"{entry['tiles']:,} tile files (computed and present), "
+                     f"{entry['bytes']:,} bytes, content hash matches")
+    if not problems and block.get("layers") != names:
+        problems.append("display.viewer.layers is not the layer names of its images")
+    return tiles, problems, lines
 
 
 def verify(folder: Path, source_arguments: list[str], domain: Path | None,
@@ -336,6 +421,10 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
     expected = {manifest.MANIFEST_NAME, *(r["descriptor"] for r in releases.values()),
                 *(e["path"] for e in entries.values()), *files}
     present = {p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file()}
+    tiles, tile_problems, tile_lines = verify_viewer(folder, display, present)
+    problems += tile_problems
+    lines += tile_lines
+    present -= tiles
     for name in sorted(present - expected):
         problems.append(f"{name}: in the folder but not in the manifest")
     for name in sorted(expected - present):
@@ -490,6 +579,10 @@ def parser() -> argparse.ArgumentParser:
                          help="the sentence a card prints about a layer")
         sub.add_argument("--out", type=Path, required=out_required,
                          help="<staging>/<dataset id>/data")
+        sub.add_argument("--viewer-image", action="append", default=[], metavar="RECORD,SHA256",
+                         help="a tile set's record (export_tissuumaps_static.py tiles); repeat")
+        sub.add_argument("--viewer-store", type=Path,
+                         help="the image-store folder that holds the tile sets")
         sub.add_argument("--allow-undeclared-labels", action="store_true",
                          help="skip the label check; refused with --production")
 
