@@ -72,6 +72,10 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
     islet_id = sprintf("islet-%02d", 1:9), islet_key = sprintf("Islet_%d", 1:9),
     donor = rep(donors$donor, each = 3), disease = rep(donors$disease, each = 3),
     combined_immune_per_mm2 = c(0, 120, 300, 0, 0, 80, 400, 900, NA),
+    core_immune_per_mm2 = c(0, 100, 200, 0, 0, 60, 300, 800, NA),
+    peri_immune_per_mm2 = c(0, 140, 400, 0, 0, 100, 500, 1000, NA),
+    core_area_um2 = c(400, 900, 2500, 400, 1600, 3600, 900, 4900, 400),
+    n_core = c(12L, 20L, 60L, 11L, 30L, 80L, 22L, 90L, 5L), n_peri = 9L,
     density_eligible = c(rep(TRUE, 8), FALSE), stringsAsFactors = FALSE)
   classes <- c("Beta", "Alpha", "Exocrine", "T cells", "Macrophages")
   islet_composition <- expand.grid(islet_id = islets$islet_id, region = c("core", "peri"),

@@ -17,7 +17,7 @@ test_that("the registry is consistent and every card has its two functions", {
 test_that("a tab appears only when the dataset holds its tables", {
   groups <- evalq(ie_rail_groups(), app)
   expect_identical(vapply(groups, `[[`, "", "label"), c("PhenoCycler", "Images"))
-  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), c("Cohort", "Trajectory", "Viewer"))
+  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), c("Cohort", "Plot", "Trajectory", "Viewer"))
   ie_release_boot(.fixture_dataset(tables = "pc_donors"), config_dir = .app_config_dir)
   expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), "Viewer")
   expect_length(evalq(ie_cards_available(), app), 0L)
@@ -112,6 +112,33 @@ test_that("marker cards hold one donor per signature and never draw a missing ma
   expect_true(all(grid$shared_by_all[grid$marker != "M3"]))
   expect_s3_class(app$pc_marker_availability_figure(grid, c(ND = "#1", "Aab+" = "#2", T1D = "#3"),
                                                     "phenocycler"), "plotly")
+})
+
+test_that("plot cards keep islets within their donor and never draw a missing value as zero", {
+  choices <- app$pc_plot_measure_choices()
+  expect_identical(names(choices), c("Islet", "Core proportion", "Peri-islet proportion"))
+  expect_true("core::Beta" %in% choices[["Core proportion"]])
+  rows <- app$pc_plot_rows("combined_immune_per_mm2", "diameter_um")
+  expect_identical(nrow(rows), 9L)
+  expect_true(is.na(rows$value[9]))                 # not density-eligible: unavailable
+  expect_identical(sum(rows$value == 0, na.rm = TRUE), 3L)   # measured zeros stay values
+  expect_equal(rows$diameter[1], 2 * sqrt(400 / pi))
+  share <- app$pc_plot_rows("core::Beta")
+  totals <- app$pc_plot_rows("core::Alpha")$value + share$value + app$pc_plot_rows("core::Exocrine")$value +
+    app$pc_plot_rows("core::T cells")$value + app$pc_plot_rows("core::Macrophages")$value
+  expect_equal(totals, rep(100, 9))
+  medians <- app$pc_plot_donor_medians(rows)
+  expect_identical(medians$donor, c("A1", "B2", "C3"))
+  expect_identical(medians$n_islets, c(3L, 3L, 2L))
+  expect_equal(medians$median, c(120, 0, 650))
+  colours <- c(ND = "#111111", "Aab+" = "#222222", T1D = "#333333")
+  for (type in unname(app$PC_PLOT_TYPES)) for (scale in c("linear", "pseudo_log")) {
+    expect_s3_class(app$pc_plot_figure(rows, type, "Immune density", colours, "phenocycler",
+                                       scale = scale, xlab = "Diameter"), "plotly")
+  }
+  none <- rows; none$value <- NA_real_
+  expect_s3_class(app$pc_plot_figure(none, "diameter", "x", colours, "phenocycler"), "plotly")
+  expect_equal(app$.pc_plot_squash(0), 0)
 })
 
 test_that("every CSV header and every card frame names the release and its status", {
