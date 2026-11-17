@@ -80,11 +80,14 @@ First-step and intermediate typing columns and pooled (cohort-wide) ordering fie
 | `pc_donor_composition` | donor × level × label | `donor_counts.parquet`, `tissue == "Pancreas"` | `donor, disease, level, label, cells, parent_cells, eligible_cells, fraction_tissue, fraction_parent, assessable, comparable, availability, reason` |
 | `pc_donor_markers` | donor × level × label × marker | `donor_markers.parquet`, `tissue == "Pancreas"` | `donor, disease, level, label, marker, n_measured, n_positive, mean_scaled, positive_fraction` |
 | `pc_islets` | native islet | `pancreas_islets.h5ad` obs | `islet_id, islet_key, donor, disease, core_area_um2, peri_area_um2, combined_area_um2, n_core, n_peri, n_core_endocrine, n_core_immune, n_peri_immune, n_combined_immune, core_immune_per_mm2, peri_immune_per_mm2, combined_immune_per_mm2, density_eligible, within_donor_density_rank, within_donor_burden, donor_graph_exclusion` |
-| `pc_islet_composition` | islet × region × class | `pancreas_islets.h5ad` `layers["counts"]` and `X` | `islet_id, donor, region, phenotype, cells, fraction` |
+| `pc_islet_composition` | islet × region × class | `pancreas_islets.h5ad` `layers["counts"]` | `islet_id, donor, region, phenotype, cells` |
 | `pc_trajectory_points` | islet on its donor's graph | `donor_islet_trajectory_points.parquet` | `islet_id, donor, disease, combined_immune_per_mm2, graph_exclusion, graph_cluster, graph_x, graph_y, graph_dpt, graph_root` |
 | `pc_trajectory_nodes` | donor × graph cluster | `donor_islet_trajectory_nodes.parquet` | all |
 | `pc_trajectory_edges` | donor × edge | `donor_islet_trajectory_edges.parquet` | all |
 
+- The islet file's `X` is not exported: it is the release's own transformed matrix, not a
+  proportion. A card that shows a class proportion computes it from `cells` within one islet
+  and region and says so.
 - `region` is `core` or `peri`. A `peri` count is a membership: a cell can lie in the peri-islet
   expansion of two islets, so peri counts do not add up to cells.
 - `disease` is spelled as the release spells it; the domain file maps it to the app's status

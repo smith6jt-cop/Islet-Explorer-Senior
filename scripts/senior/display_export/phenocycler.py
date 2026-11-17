@@ -57,7 +57,7 @@ ISLETS_COLUMNS = (
     "n_peri_immune", "n_combined_immune", "core_immune_per_mm2", "peri_immune_per_mm2",
     "combined_immune_per_mm2", "density_eligible", "within_donor_density_rank",
     "within_donor_burden", "donor_graph_exclusion")
-ISLET_COMPOSITION_COLUMNS = ("islet_id", "donor", "region", "phenotype", "cells", "fraction")
+ISLET_COMPOSITION_COLUMNS = ("islet_id", "donor", "region", "phenotype", "cells")
 POINTS_COLUMNS = (
     "islet_id", "donor", "disease", "combined_immune_per_mm2", "graph_exclusion",
     "graph_cluster", "graph_x", "graph_y", "graph_dpt", "graph_root")
@@ -195,9 +195,11 @@ def _islet_tables(source: PinnedSource, removed: list[str]) -> tuple[pa.Table, p
     def dense(matrix) -> np.ndarray:
         return np.asarray(matrix.toarray() if hasattr(matrix, "toarray") else matrix)
 
-    counts, fractions = dense(adata.layers["counts"]), dense(adata.X)
-    if counts.shape != fractions.shape or counts.shape != (len(obs), len(var)):
-        raise ExportError(f"{ISLETS_H5AD}: counts and fractions differ in shape")
+    # Only the counts are exported. The file's X is the release's own transformed matrix, not
+    # a proportion (measured 2026-11-17: an islet's X values do not sum to 1), so it is left out.
+    counts = dense(adata.layers["counts"])
+    if counts.shape != (len(obs), len(var)):
+        raise ExportError(f"{ISLETS_H5AD}: the `counts` layer does not match the islets and classes")
     if not np.array_equal(counts, np.rint(counts)):
         raise ExportError(f"{ISLETS_H5AD}: the `counts` layer holds a non-integer")
     n_islets, n_columns = counts.shape
@@ -210,8 +212,6 @@ def _islet_tables(source: PinnedSource, removed: list[str]) -> tuple[pa.Table, p
         "region": pa.array(regions * n_islets, pa.string()),
         "phenotype": pa.array(phenotypes * n_islets, pa.string()),
         "cells": pa.array(counts.reshape(-1).astype("int64"), pa.int64()),
-        "fraction": pa.array(fractions.reshape(-1).astype("float64"), pa.float64(),
-                             from_pandas=True),
     }).select(list(ISLET_COMPOSITION_COLUMNS))
     return _without(islets, removed), _without(composition, removed), sorted(set(phenotypes))
 

@@ -317,7 +317,7 @@ def test_only_the_contracts_columns_are_exported(release, domain, tmp_path):
     assert tables["pc_donor_markers"].column_names == list(phenocycler.MARKERS_COLUMNS)
     assert tables["pc_islets"].column_names == list(phenocycler.ISLETS_COLUMNS)
     assert tables["pc_islet_composition"].column_names == [
-        "islet_id", "donor", "region", "phenotype", "cells", "fraction"]
+        "islet_id", "donor", "region", "phenotype", "cells"]
     assert tables["pc_trajectory_points"].column_names == list(phenocycler.POINTS_COLUMNS)
     for name, table in tables.items():
         assert not set(table.column_names) & set(POOLED), name
@@ -367,7 +367,7 @@ def test_a_missing_measurement_stays_missing(release, domain, tmp_path):
     assert islets["combined_immune_per_mm2"].null_count == 3
     assert islets["within_donor_burden"].null_count == 3
     long = tables["pc_islet_composition"]
-    assert long["fraction"].null_count == 6          # one islet x six columns, never 0.0
+    assert "fraction" not in long.column_names       # the file's X is not a proportion
     assert long["cells"].null_count == 0
     points = tables["pc_trajectory_points"].to_pandas()
     assert points["graph_dpt"].isna().sum() == 6 and (points["graph_dpt"] != 0).all()

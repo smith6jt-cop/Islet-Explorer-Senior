@@ -82,7 +82,6 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
                                    phenotype = classes, stringsAsFactors = FALSE)
   islet_composition$donor <- islets$donor[match(islet_composition$islet_id, islets$islet_id)]
   islet_composition$cells <- as.integer(1 + (seq_len(nrow(islet_composition)) * 7) %% 23)
-  islet_composition$fraction <- 0
   points <- data.frame(
     islet_id = islets$islet_id, donor = islets$donor, disease = islets$disease,
     combined_immune_per_mm2 = islets$combined_immune_per_mm2,
