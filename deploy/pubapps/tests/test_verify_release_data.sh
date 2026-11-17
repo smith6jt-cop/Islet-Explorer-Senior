@@ -16,6 +16,47 @@ exec(code)
 json.dump(m, open(path, "w"), indent=2)
 PY
 }
+# A made-up tile set of two channels of a 5 x 3 pixel image cut at 2-pixel tiles, listed in
+# the manifest the way the exporter lists one. Prints its folder.
+add_tiles() { python3 - "${work}/case/data" <<'PY'
+import hashlib, json, math, os, sys
+root = sys.argv[1]
+width, height, size, layers = 5, 3, 2, ["00.dzi", "01.dzi"]
+top = math.ceil(math.log2(max(width, height)))
+stage = os.path.join(root, "images", "stage")
+names = []
+for index in layers:
+    names.append(index)
+    for level in range(top + 1):
+        w, h = math.ceil(width / 2 ** (top - level)), math.ceil(height / 2 ** (top - level))
+        for x in range(math.ceil(w / size)):
+            for y in range(math.ceil(h / size)):
+                names.append(f"{index[:-4]}_files/{level}/{x}_{y}.jpg")
+lines, total = hashlib.sha256(), 0
+for name in sorted(names, key=str.encode):
+    path = os.path.join(stage, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    data = ("tile " + name).encode()
+    open(path, "wb").write(data)
+    total += len(data)
+    lines.update(f"{hashlib.sha256(data).hexdigest()}  {name}\n".encode())
+digest = lines.hexdigest()
+store = "t-" + digest[:16]
+os.rename(stage, os.path.join(root, "images", store))
+m = json.load(open(os.path.join(root, "manifest.json")))
+m["display"]["viewer"] = {
+    "backend": "tissuumaps-static", "note": "Stub tiles.",
+    "tile_format": {"layout": "deepzoom", "format": "jpg", "quality": 90, "tile_size": size, "overlap": 1},
+    "images": [{"donor": "S1", "release": "phenocycler", "store": store, "width": width, "height": height,
+                "pixel_size_um": 0.5, "composite": "lighter", "tiles": len(names) - len(layers),
+                "files": len(names), "bytes": total, "tree_sha256": digest,
+                "layers": [{"name": f"M{i}", "tiles": t, "color": "0,100,0", "opacity": 1.0, "visible": i == 0,
+                            "in_release": True} for i, t in enumerate(layers)]}],
+    "layers": ["M0", "M1"]}
+json.dump(m, open(os.path.join(root, "manifest.json"), "w"), indent=2)
+print(os.path.join(root, "images", store))
+PY
+}
 expect_fail() {  # name, pattern, then the defect has already been made
   local out; out="$(verify)"
   if [[ $? -eq 0 ]]; then echo "NOT CAUGHT: $1"; status=1
@@ -49,4 +90,20 @@ fresh; rm "${work}/case/config/stub_domain.yml";                        expect_f
 fresh; printf 'x' >> "${work}/case/data/images/range-probe.ome.tiff"
 out="$(verify --mode core)" || { echo "core mode hashed an image-store file: ${out}"; status=1; }
 out="$(verify --mode full)" && { echo "NOT CAUGHT: probe image bytes changed (full)"; status=1; }
+
+# ---- viewer tile sets ------------------------------------------------------------------
+fresh; tiles="$(add_tiles)"
+for mode in core full; do
+  out="$(verify --mode "${mode}")" || { echo "dataset with a tile set failed (${mode}): ${out}"; status=1; }
+done
+fresh; tiles="$(add_tiles)"; echo x > "${tiles}/00_files/notes.txt";      expect_fail "a file that is not a tile" "holds a file that is not a tile: 00_files/notes.txt"
+fresh; tiles="$(add_tiles)"; rm "${tiles}/01_files/0/0_0.jpg";            expect_fail "a missing tile" "19 tile files, 20 computed from the image's size"
+fresh; tiles="$(add_tiles)"; cp "${tiles}/00_files/0/0_0.jpg" "${tiles}/00_files/0/1_0.jpg"; expect_fail "one tile too many" "computed from the image's size"
+fresh; tiles="$(add_tiles)"; mv "${tiles}" "${work}/case/data/images/6539";  expect_fail "tile set under a readable name" "folder missing or a link"
+fresh; tiles="$(add_tiles)"; edit_manifest 'd["viewer"]["images"][0]["width"] = 9'; expect_fail "size that gives another count" "computed from the image's size"
+fresh; tiles="$(add_tiles)"; edit_manifest 'd["viewer"]["images"][0]["layers"][1]["tiles"] = "07.dzi"'; expect_fail "a layer without its tiles" ".dzi files are not its layers'"
+fresh; tiles="$(add_tiles)"; edit_manifest 'd["viewer"]["backend"] = "live-server"'; expect_fail "unknown viewer backend" "names an unknown backend"
+fresh; tiles="$(add_tiles)"; printf 'TILE' | dd of="${tiles}/00_files/0/0_0.jpg" conv=notrunc status=none
+out="$(verify --mode core)" || { echo "core mode hashed a tile: ${out}"; status=1; }
+out="$(verify --mode full)"; grep -q "content hash" <<< "${out}" || { echo "NOT CAUGHT: tile bytes changed (full)"; status=1; }
 exit "${status}"

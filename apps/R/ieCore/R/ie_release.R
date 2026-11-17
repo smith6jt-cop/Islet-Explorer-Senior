@@ -131,9 +131,74 @@ ie_release_read <- function(data_root, verify_hashes = FALSE) {
     tables[[name]]$full_path <- resolved
   }
   display$tables <- tables
+  display$viewer <- .ie_viewer_checked(display$viewer, releases, root)
   display$root <- root
   display$git_commit <- manifest$git_commit
   display
+}
+
+IE_VIEWER_BACKENDS <- c("none", "tissuumaps-static")
+IE_VIEWER_STORE <- "^t-[0-9a-f]{16}$"
+IE_VIEWER_TILES <- "^[0-9]{2,4}[.]dzi$"
+IE_VIEWER_LAYER_NAME <- "^[A-Za-z0-9][A-Za-z0-9 _.+()\\[\\]/-]{0,79}$"
+IE_VIEWER_COLOR <- "^[0-9]{1,3},[0-9]{1,3},[0-9]{1,3}$"
+
+#' `display.viewer`, held to the contract. A dataset with no viewer block has none.
+#'
+#' With the static backend every image names a release of the manifest, a tile-set folder
+#' with an opaque name that exists under `images/`, and layers whose names, tile files and
+#' colours have the contract's shape. Anything else stops start-up: the layer list is handed
+#' to the browser, so it is checked here once and never built from an unchecked string.
+.ie_viewer_checked <- function(viewer, releases, root) {
+  if (is.null(viewer)) return(list(backend = "none", note = NULL, layers = list(), images = list()))
+  one <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+  num <- function(x, low, high) is.numeric(x) && length(x) == 1L && !is.na(x) && x >= low && x <= high
+  if (!is.list(viewer) || !one(viewer$backend) || !(viewer$backend %in% IE_VIEWER_BACKENDS)) {
+    .ie_release_stop("display.viewer names an unknown backend")
+  }
+  images <- viewer$images %||% list()
+  if (identical(viewer$backend, "none")) {
+    if (length(images)) .ie_release_stop("display.viewer: backend none, yet images are listed")
+    viewer$images <- list()
+    return(viewer)
+  }
+  if (!length(images)) .ie_release_stop("display.viewer lists no image")
+  donors <- character(0)
+  for (image in images) {
+    if (!is.list(image) || !one(image$donor)) .ie_release_stop("display.viewer: an image has no donor")
+    what <- paste0("display.viewer image ", length(donors) + 1L)
+    if (!one(image$release) || !(image$release %in% names(releases))) {
+      .ie_release_stop(what, " names a release the manifest does not hold")
+    }
+    if (paste(image$release, image$donor) %in% donors) .ie_release_stop(what, " repeats a donor")
+    donors <- c(donors, paste(image$release, image$donor))
+    if (!one(image$store) || !grepl(IE_VIEWER_STORE, image$store)) {
+      .ie_release_stop(what, " has no opaque tile-set name")
+    }
+    folder <- file.path(root, "images", image$store)
+    if (!dir.exists(folder) || nzchar(Sys.readlink(folder))) {
+      .ie_release_stop(what, ": its tile set is not in the image folder")
+    }
+    if (!num(image$width, 1, 1e7) || !num(image$height, 1, 1e7) || !num(image$pixel_size_um, 1e-3, 100)) {
+      .ie_release_stop(what, " has no size or pixel size")
+    }
+    if (!one(image$composite) || !(image$composite %in% c("lighter", "source-over"))) {
+      .ie_release_stop(what, " has an unknown composite")
+    }
+    layers <- image$layers
+    if (!is.list(layers) || !length(layers)) .ie_release_stop(what, " lists no layer")
+    names_seen <- character(0); tiles_seen <- character(0)
+    for (layer in layers) {
+      ok <- is.list(layer) && one(layer$name) && grepl(IE_VIEWER_LAYER_NAME, layer$name, perl = TRUE) &&
+        one(layer$tiles) && grepl(IE_VIEWER_TILES, layer$tiles) &&
+        one(layer$color) && grepl(IE_VIEWER_COLOR, layer$color) &&
+        num(layer$opacity, 0, 1) && is.logical(layer$visible) && length(layer$visible) == 1L &&
+        !is.na(layer$visible) && !(layer$name %in% names_seen) && !(layer$tiles %in% tiles_seen)
+      if (!ok) .ie_release_stop(what, " has a layer that is not in the contract's shape")
+      names_seen <- c(names_seen, layer$name); tiles_seen <- c(tiles_seen, layer$tiles)
+    }
+  }
+  viewer
 }
 
 #' Every label the dataset carries must be declared, with its set, in the domain file.

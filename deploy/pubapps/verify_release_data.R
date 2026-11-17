@@ -9,9 +9,11 @@
 # It checks: the envelope the tools read; every table's sha256, row count and columns;
 # every descriptor and declared file; that every path is relative and inside the data
 # folder; that every label in display.label_sets is declared for that set in the domain
-# file named by display.domain; and that nothing unlisted is in the folder.
+# file named by display.domain; every viewer tile set (display.viewer.images): only tiles in
+# its folder, as many as its image's size gives, the recorded bytes; and that nothing
+# unlisted is in the folder.
 # `core` does not hash files under images/ (the tools' own release manifest covers them,
-# and tiles are many); `full` hashes them as well.
+# and tiles are many); `full` hashes them as well, tile sets included.
 # One line per failure on standard error; exit status 1 if there is any.
 # Needs only jsonlite, yaml, digest, DBI and duckdb (no arrow, no readr).
 
@@ -160,6 +162,67 @@ for (relative in names(files)) {
     if (!is_hash(files[[relative]]$sha256)) fail(what, ": sha256 missing or malformed")
   } else {
     check_hash(relative, files[[relative]]$sha256, what)
+  }
+}
+
+# ---- viewer tile sets: tiles only, the computed count, the recorded bytes ----------------
+tiles_per_channel <- function(width, height, tile_size) {
+  top <- if (max(width, height) > 1) ceiling(log2(max(width, height))) else 0
+  total <- 0
+  for (level in 0:top) {
+    scale <- 2^(top - level)
+    total <- total + ceiling(ceiling(width / scale) / tile_size) * ceiling(ceiling(height / scale) / tile_size)
+  }
+  total
+}
+viewer <- display$viewer
+whole <- function(x) is.numeric(x) && length(x) == 1L && !is.na(x) && x >= 1 && x == floor(x)
+if (!is.list(viewer) || !isTRUE(viewer$backend %in% c("none", "tissuumaps-static"))) {
+  fail("viewer: display.viewer is missing or names an unknown backend")
+} else if (identical(viewer$backend, "none")) {
+  if (length(viewer$images)) fail("viewer: backend none, yet images are listed")
+} else {
+  tile_size <- viewer$tile_format$tile_size
+  if (!identical(viewer$tile_format$format, "jpg") || !whole(tile_size)) fail("viewer: tile_format is missing")
+  if (!length(viewer$images)) fail("viewer: no image listed")
+  stores <- character()
+  for (image in viewer$images) {
+    store <- image$store
+    if (!is_string(store) || !grepl("^t-[0-9a-f]{16}$", store)) { fail("viewer: a tile set without an opaque name"); next }
+    what <- paste0("viewer tile set ", store)
+    if (store %in% stores) { fail(what, ": listed twice"); next }
+    stores <- c(stores, store)
+    if (!isTRUE(image$release %in% names(releases))) fail(what, ": names a release that is not listed")
+    folder <- file.path(root, "images", store)
+    if (!dir.exists(folder) || nzchar(Sys.readlink(folder)) || nzchar(Sys.readlink(file.path(root, "images")))) {
+      fail(what, ": folder missing or a link"); next
+    }
+    inside <- list.files(folder, recursive = TRUE, all.files = TRUE, include.dirs = FALSE, no.. = TRUE)
+    listed <- c(listed, file.path("images", store, inside))
+    is_index <- grepl("^[0-9]{2,4}[.]dzi$", inside)
+    is_tile <- grepl("^[0-9]{2,4}_files/[0-9]{1,2}/[0-9]{1,5}_[0-9]{1,5}[.]jpg$", inside)
+    for (other in utils::head(inside[!(is_index | is_tile)], 5)) fail(what, ": holds a file that is not a tile: ", other)
+    if (any(nzchar(Sys.readlink(file.path(folder, inside))))) fail(what, ": holds a link")
+    layers <- image$layers %||% list()
+    wanted <- vapply(layers, function(layer) if (is_string(layer$tiles)) layer$tiles else "", "")
+    if (!length(layers) || !setequal(wanted, inside[is_index])) fail(what, ": its .dzi files are not its layers'")
+    if (!whole(image$width) || !whole(image$height) || !whole(image$tiles) || !whole(image$files) || !whole(image$bytes) || !whole(tile_size)) {
+      fail(what, ": size, tile count or bytes missing"); next
+    }
+    computed <- tiles_per_channel(image$width, image$height, tile_size) * length(layers)
+    if (sum(is_tile) != computed || image$tiles != computed) {
+      fail(what, ": ", sum(is_tile), " tile files, ", format(computed, scientific = FALSE), " computed from the image's size, manifest says ", format(image$tiles, scientific = FALSE))
+    }
+    if (length(inside) != image$files) fail(what, ": ", length(inside), " files, manifest says ", format(image$files, scientific = FALSE))
+    bytes <- sum(file.size(file.path(folder, inside)))
+    if (bytes != image$bytes) fail(what, ": ", format(bytes, scientific = FALSE), " bytes, manifest says ", format(image$bytes, scientific = FALSE))
+    if (mode == "full") {
+      ordered <- sort(inside, method = "radix")
+      lines <- paste0(vapply(file.path(folder, ordered), sha256, ""), "  ", ordered, "\n", collapse = "")
+      if (!identical(digest::digest(lines, algo = "sha256", serialize = FALSE), image$tree_sha256)) {
+        fail(what, ": the tiles are not the ones recorded (content hash)")
+      }
+    }
   }
 }
 
