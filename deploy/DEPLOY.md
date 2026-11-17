@@ -11,6 +11,9 @@ release tools themselves are CODEX's, used unmodified as at CODEX commit `ac2fb4
 
 **State, 2026-11-16:** nothing has been transferred and nothing on the VM has been changed.
 The workstation rehearsal runs end to end. Every VM step below waits for its gate.
+**2026-11-17:** the viewer trial -- the images of one donor, as tiles in the image store,
+shown by the bundled TissUUmaps page -- passed the workstation rehearsal and the browser
+check. No viewer file or tile has been transferred.
 
 ## Words
 

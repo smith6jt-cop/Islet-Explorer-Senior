@@ -77,6 +77,19 @@ case "${action}" in
     done
     expect "image folder listing refused" "$(signed_code "${base}/islet-explorer/images/")" 403
     expect "writing to an image address refused" "$(signed_code --request PUT --data x "${base}/islet-explorer/images/new.txt")" 403
+    # Viewer tiles, where the dataset holds a tile set: answered by sign-in only, on each
+    # image address, and no folder of it is listed.
+    store="$(cd -- "${data}/images" && ls -d t-* 2>/dev/null | head -n1 || true)"
+    if [[ -n "${store}" ]]; then
+      index="$(cd -- "${data}/images/${store}" && ls | grep -m1 -E '^[0-9]+[.]dzi$' || true)"
+      expect "tile index without sign-in" "$(code "${base}/islet-explorer/images/${store}/${index}")" 401
+      for alias in local_images images img_data; do
+        expect "tile index on ${alias}" "$(signed_code "${base}/islet-explorer/${alias}/${store}/${index}")" 200
+      done
+      expect "one-pixel tile" "$(signed_code "${base}/islet-explorer/local_images/${store}/${index%.dzi}_files/0/0_0.jpg")" 200
+      expect "tile-set folder listing refused" "$(signed_code "${base}/islet-explorer/images/${store}/")" 403
+      expect "tile folder listing refused" "$(signed_code "${base}/islet-explorer/images/${store}/${index%.dzi}_files/")" 403
+    fi
     for path in manifest.json tables/pc_donors.parquet "images/../manifest.json" "local_images/..%2fmanifest.json" data/manifest.json; do
       got="$(signed_code --path-as-is "${base}/islet-explorer/${path}")"
       if [[ "${got}" == 200 ]]; then echo "FAIL  data file reachable by address: ${path}"; failed=1; else echo "ok    no data file at /islet-explorer/${path} (${got})"; fi
