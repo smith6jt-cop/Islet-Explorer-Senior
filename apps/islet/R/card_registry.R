@@ -11,23 +11,24 @@ IE_RAIL_GROUPS <- list(
   list(key = "images",      label = "Images")
 )
 
+# `icon`: the destination's mark in the rail (R/ui_art.R).
 # `always = TRUE`: the tab is a destination even with no card (the Viewer says what it lacks).
 IE_TABS <- list(
-  list(key = "Cohort",        group = "phenocycler", label = "Cohort",
+  list(key = "Cohort",        group = "phenocycler", label = "Cohort", icon = "tab-composition",
        sub = "Donors · composition · islets"),
-  list(key = "Plot",          group = "phenocycler", label = "Plot",
+  list(key = "Plot",          group = "phenocycler", label = "Plot", icon = "tab-statistics",
        sub = "Islet measures"),
-  list(key = "Trajectory",    group = "phenocycler", label = "Trajectory",
+  list(key = "Trajectory",    group = "phenocycler", label = "Trajectory", icon = "tab-trajectory",
        sub = "Each donor's own graph"),
-  list(key = "Spatial",       group = "phenocycler", label = "Spatial",
+  list(key = "Spatial",       group = "phenocycler", label = "Spatial", icon = "tab-spatial",
        sub = "Tissue map · objects"),
-  list(key = "Neighborhoods", group = "phenocycler", label = "Neighborhoods",
+  list(key = "Neighborhoods", group = "phenocycler", label = "Neighborhoods", icon = "tab-neighborhoods",
        sub = "Around islets"),
-  list(key = "Xenium",        group = "xenium",      label = "Xenium",
+  list(key = "Xenium",        group = "xenium",      label = "Xenium", icon = "tab-composition",
        sub = "RNA typing · sections"),
-  list(key = "Both",          group = "both",        label = "Both",
+  list(key = "Both",          group = "both",        label = "Both", icon = "tab-crossmodal",
        sub = "PhenoCycler beside Xenium"),
-  list(key = "Viewer",        group = "images",      label = "Viewer",
+  list(key = "Viewer",        group = "images",      label = "Viewer", icon = "tab-viewer",
        sub = "The images at full resolution", always = TRUE)
 )
 

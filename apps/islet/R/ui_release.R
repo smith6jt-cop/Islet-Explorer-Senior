@@ -34,7 +34,8 @@ ie_release_line <- function(keys) {
         tags$span(class = paste0("ie-release-status ie-release-status-", info$status),
                   .ie_status_display(info$status)),
         tags$span(class = "ie-release-note",
-                  info$status_note %||% status$note %||% "")
+                  info$status_note %||% status$note %||% ""),
+        ie_status_stamp(info$status)
       )
     })
   )
@@ -142,6 +143,7 @@ ie_release_about_modal <- function() {
   glossary <- .domain_path(ie_domain(), "glossary", list())
   modalDialog(
     title = "About this data", easyClose = TRUE, size = "l", footer = modalButton("Close"),
+    tags$img(class = "ie-about-plate", src = "multiplex5000-nameplate.svg", alt = "MultiPlex5000"),
     tags$p(tags$strong("Display dataset: "), release$dataset_id),
     lapply(names(release$releases), function(key) {
       info <- ie_release_info(key)

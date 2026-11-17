@@ -37,6 +37,14 @@ Every view names its release and its status (`R/ui_release.R`): `ie_release_line
 the chip in `ie_card()`, `ie_release_csv_header()` in every CSV, `ie_release_stamp()` on every
 figure, and "About this data" from the release's own descriptor.
 
+## Artwork
+
+The MultiPlex5000 logo (`www/multiplex5000-*.svg`) and the round icons (`www/retro/*.svg`) are
+made by `design/retro/make_logo.py` and `make_icons.py`. `R/ui_art.R` names each one once:
+`ie_art()` draws it, a tab's `icon` in `IE_TABS` puts it on the rail, `ie_status_stamp()` puts a
+release's status stamp on its line. Artwork never states a measurement by itself; the words
+beside it do.
+
 ## Labels
 
 Each release label is declared once in `config/io60_default.yml` under `labels:` with a display

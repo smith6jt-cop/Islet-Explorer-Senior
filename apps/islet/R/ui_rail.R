@@ -33,7 +33,7 @@
 # ---------------------------------------------------------------------------
 
 rail_row <- function(group, key, selected = FALSE, num = NULL,
-                     label = NULL, sub = NULL, marker = NULL) {
+                     label = NULL, sub = NULL, marker = NULL, icon = NULL) {
   tags$label(
     class = "ie-nav",
     tags$input(
@@ -45,8 +45,11 @@ rail_row <- function(group, key, selected = FALSE, num = NULL,
     # ordered procedure, and the leading column of digits was the loudest thing
     # in it. `num` and `marker` stay in the signature so a caller passing them
     # is not an error; they are simply not drawn.
+    # `icon` is the destination's round mark. It is what a collapsed rail shows, so the
+    # label is its title there.
     tags$span(
-      class = "ie-nav-body",
+      class = "ie-nav-body", title = label,
+      if (!is.null(icon)) ie_art(icon, class = "ie-nav-icon", decorative = TRUE),
       tags$span(
         class = "ie-nav-text",
         tags$span(label),
@@ -60,7 +63,7 @@ rail_row <- function(group, key, selected = FALSE, num = NULL,
 #'   `key` is the value the navset receives, so it must match a
 #'   `nav_panel_hidden()` value exactly. Groups come from ie_rail_groups(), which
 #'   has already dropped a group with no tab.
-railUI <- function(id, groups, brand = "Islet Explorer", logo = "logo.png",
+railUI <- function(id, groups, brand = "Islet Explorer", logo = "multiplex5000-mark.svg",
                    meta = NULL, help = NULL, footer = NULL) {
   ns <- NS(id)
   first <- groups[[1]]$items[[1]]$key
@@ -74,7 +77,7 @@ railUI <- function(id, groups, brand = "Islet Explorer", logo = "logo.png",
       div(
         class = "ie-brandmark",
         if (!is.null(logo))
-          tags$img(class = "ie-brandlogo", src = logo, alt = paste(brand, "logo"))
+          tags$img(class = "ie-brandlogo", src = logo, alt = brand)
         else div(class = "ie-brandtext", brand)
       ),
       if (!is.null(meta)) div(class = "ie-rail-meta", meta)
@@ -92,7 +95,8 @@ railUI <- function(id, groups, brand = "Islet Explorer", logo = "logo.png",
           if (i > 1L) div(class = "ie-rail-divider"),
           div(class = "ie-rail-heading", group$label),
           lapply(group$items, function(it) {
-            rail_row(ns("tab"), it$key, identical(it$key, first), label = it$label, sub = it$sub)
+            rail_row(ns("tab"), it$key, identical(it$key, first), label = it$label, sub = it$sub,
+                     icon = it$icon)
           })
         )
       })
@@ -102,7 +106,7 @@ railUI <- function(id, groups, brand = "Islet Explorer", logo = "logo.png",
     # no JS and no state to keep.
     if (!is.null(help)) tags$details(
       class = "ie-rail-helpmenu",
-      tags$summary(class = "ie-rail-helpbtn", title = "Help", "?"),
+      tags$summary(class = "ie-rail-helpbtn", title = "Help", ie_art("help-booklet", class = "ie-rail-helpicon")),
       div(class = "ie-rail-help", help)
     ),
 

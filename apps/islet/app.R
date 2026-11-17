@@ -40,12 +40,14 @@ ui <- bslib::page_fillable(
     tags$script(src = "theme.js")
   ),
   tags$a(class = "skip-link", href = "#main-content", "Skip to main content"),
+  # Shown only while the server is working (html.shiny-busy), bottom right.
+  div(class = "ie-busy-art", ie_art("state-working")),
 
   div(
     class = "ie-shell",
     railUI(
       "rail", IE_GROUPS,
-      brand = "Islet Explorer", logo = "logo.png",
+      brand = "MultiPlex5000", logo = "multiplex5000-mark.svg",
       help = tagList(
         rail_help_link("help_about", "About this data", "Releases · status · words used"),
         rail_help_link("help_tips", "This tab", "Its cards and how to read them")
@@ -94,7 +96,7 @@ ie_tab_tips_modal <- function(tab) {
     tags$p(tags$strong("When a card cannot show something"),
            " it names the state and the reason, in the place the figure would have been:"),
     tags$ul(lapply(IE_STATES, function(state) tags$li(tags$code(state), " — ", ie_state_label(state)))),
-    tags$p(domain_glossary("unavailable")),
+    ie_art_row("state-unavailable", tags$p(domain_glossary("unavailable"))),
     tags$p("Every card names the release it reads and that release's status. “About this data”",
            " has each release as its own record states it.")
   )

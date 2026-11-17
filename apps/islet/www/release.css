@@ -28,3 +28,26 @@ select:focus-visible, [tabindex]:focus-visible { outline: 3px solid #ffbf47 !imp
 .ie-card-notes { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--color-neutral-300); font-size: 12px; }
 .ie-card-notes p { margin: 0 0 6px; }
 .ie-release-hash code { font-size: 11px; word-break: break-all; }
+
+/* MultiPlex5000 artwork (R/ui_art.R). */
+.ie-brandlogo { background: none; padding: 0; max-width: 148px; margin: 0 auto; display: block; }
+.ie-brandmark { align-items: center; }
+.ie-nav-icon { width: 30px; height: 30px; flex: none; }
+.ie-rail-helpmenu > summary.ie-rail-helpbtn { padding: 0; border: 0; width: 34px; height: 34px; }
+.ie-rail-helpicon { width: 34px; height: 34px; display: block; }
+.ie-art-row { display: flex; align-items: center; gap: 14px; }
+.ie-art-row > div { flex: 1 1 auto; min-width: 0; }
+.ie-art-row .ie-callout { margin-bottom: 0; }
+.ie-art-state { width: 72px; height: 72px; flex: none; }
+.ie-art-stamp { height: 40px; width: auto; margin-left: auto; align-self: center; }
+.ie-about-plate { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto 14px; }
+.ie-busy-art { display: none; position: fixed; right: 18px; bottom: 18px; z-index: 2000; pointer-events: none; }
+.ie-busy-art img { width: 56px; height: 56px; }
+html.shiny-busy .ie-busy-art { display: block; }
+.ie-card .shiny-output-error:not(.shiny-output-error-validation) {
+  min-height: 72px; padding-left: 86px;
+  background: url("retro/state-whoops.svg") left center / 72px 72px no-repeat; }
+@media (max-width: 1562px) {
+  .ie-brandlogo { width: 40px; max-width: 40px; padding: 0; }
+  .ie-nav-icon { width: 32px; height: 32px; }
+}

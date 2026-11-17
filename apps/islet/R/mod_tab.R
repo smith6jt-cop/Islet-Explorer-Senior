@@ -40,8 +40,8 @@ ie_viewer_ui <- function(id) {
       class = "ie-card-stack",
       div(class = "ie-card", `data-card-id` = "viewer_note",
           tags$h3(class = "ie-card-title", "Viewer"),
-          ie_callout(tone = "note", tags$p(
-            viewer$note %||% "The images are not on this site yet.")))
+          ie_art_row("tab-viewer", ie_callout(tone = "note", tags$p(
+            viewer$note %||% "The images are not on this site yet."))))
     ))
   }
   div(class = "ie-card-stack",
