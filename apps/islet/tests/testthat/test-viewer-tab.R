@@ -130,5 +130,8 @@ test_that("the page's own files are committed, and the page itself is not", {
   expect_false(any(grepl("index[.]html$|/static/", tracked)))
   startup <- paste(readLines(file.path(www, "tissuumaps", "startup.js"), warn = FALSE), collapse = "\n")
   expect_false(grepl("location[.]search|URLSearchParams|[.]hash\\b", startup))
-  expect_match(startup, "event.origin !== origin || event.source !== window.parent", fixed = TRUE)
+  expect_false(grepl("addEventListener('message'", startup, fixed = TRUE))   # only through policy.js
+  policy <- paste(readLines(file.path(www, "tissuumaps", "policy.js"), warn = FALSE), collapse = "\n")
+  expect_match(policy, "event.stopImmediatePropagation();", fixed = TRUE)
+  expect_match(policy, "event.origin !== root.location.origin || event.source !== root.parent", fixed = TRUE)
 })

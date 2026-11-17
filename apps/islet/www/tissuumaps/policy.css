@@ -2,6 +2,14 @@
    project or import local files are not offered. Loaded after the TissUUmaps fork's own
    style sheet; startup.js disables the same controls. */
 
+/* The fork's icon font is named with a query string in its own style sheet. The same file,
+   named without one: no address of this page carries anything. */
+@font-face {
+  font-family: "bootstrap-icons";
+  src: url("static/vendor/bootstrap-icons-1.5.0/fonts/bootstrap-icons.woff2") format("woff2"),
+       url("static/vendor/bootstrap-icons-1.5.0/fonts/bootstrap-icons.woff") format("woff");
+}
+
 /* Project: import, export, edit as JSON, download archive; the plug-in list. */
 #load_project_menu, #save_project_menu, #edit_project_json, #download_all_files,
 #project_plugins_input, #title-tab-plugins, #plugins-gui { display: none !important; }

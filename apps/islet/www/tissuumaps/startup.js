@@ -104,10 +104,9 @@
     }, function () { tell('failed', 'viewer_layers_not_ready'); });
   }
 
-  window.addEventListener('message', function (event) {
-    if (started || event.origin !== origin || event.source !== window.parent) return;
-    var data = event.data;
-    if (!data || data.type !== 'ie-viewer-layers') return;
+  // policy.js passes on only what the framing app page sent (same origin, the parent window).
+  window.IEViewerPolicy.receive(function (data) {
+    if (started || !data || data.type !== 'ie-viewer-layers') return;
     var state;
     try {
       state = window.IEViewerPolicy.checkedProject(data.payload, window.location.href);

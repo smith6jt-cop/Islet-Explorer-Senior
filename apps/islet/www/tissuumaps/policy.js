@@ -55,7 +55,8 @@
     var state = {
       filename: payload.title, layers: [], layerOpacities: {}, layerVisibilities: {},
       layerFilters: {}, filters: ['Color', 'Brightness', 'Gamma'], compositeMode: payload.composite,
-      mpp: mpp, markerFiles: [], regionFiles: [], hideTabs: false, hideNavigator: false
+      mpp: mpp, backgroundColor: '#000000', markerFiles: [], regionFiles: [], hideTabs: false,
+      hideNavigator: false
     };
     var names = {}, files = {};
     payload.layers.forEach(function (layer, index) {
@@ -98,6 +99,17 @@
       reason = error && error.message ? String(error.message) : 'viewer_frame_foreign';
     }
     root.IEViewerGate = reason ? 'refused' : 'open';
+
+    // Messages. The fork's flask.js answers ANY message, from any sender, with a picture of
+    // the current view. This listener is registered first, so it runs first: it stops the
+    // event there, and passes on only what the app page that frames this one sent.
+    var receiver = null;
+    api.receive = function (handler) { receiver = handler; };
+    root.addEventListener('message', function (event) {
+      event.stopImmediatePropagation();
+      if (event.origin !== root.location.origin || event.source !== root.parent) return;
+      if (receiver) receiver(event.data);
+    });
     if (reason) {
       if (typeof root.stop === 'function') root.stop();
       var say = function () {
