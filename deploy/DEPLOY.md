@@ -58,10 +58,14 @@ SCRATCH=<an empty scratch folder>
 DATA=/data/io60-display/datasets/<dataset id>/data        # written by the exporter
 SCAN=/data/panc_CODEX/Islet-Explorer/tmp/split-pubapps-20261105/runtimes/runtime-v2/attestations
 
+# 0. Only for a dataset with viewer images: render the viewer page from the pinned
+#    TissUUmaps fork (never committed; about 27 MB, 1,560 files) and hold it to its policy.
+python scripts/senior/export_tissuumaps_static.py page --out $SCRATCH/viewer-page
+
 # 1. The throw-away packaging repository. Stops unless the container-input fingerprint
 #    equals the registered one (6f1183ac…).
 $P/assemble-app-source.sh --out $SCRATCH/source --senior-commit <committed app revision> \
-    [--viewer-page <rendered viewer page folder>]
+    [--viewer-page $SCRATCH/viewer-page]
 
 # 2. CODEX's tools, unmodified: app bundle, sealed data release, registered image.
 $P/rehearsal/package-local.sh --project $SCRATCH/project --source-repo $SCRATCH/source \
@@ -79,10 +83,16 @@ $P/rehearsal/run-standin.sh start --scratch $SCRATCH/standin \
 $P/rehearsal/run-standin.sh check --scratch $SCRATCH/standin
 $SCRATCH/source/deploy/verify-deployment.sh --url http://127.0.0.1:3845/islet-explorer/ \
     --container islet-senior-rehearsal --range-path local_images/range-probe.ome.tiff
-#    app tests and the browser check run against http://127.0.0.1:8845/ here
+#    app tests run against http://127.0.0.1:3845/islet-explorer/ here; the viewer check
+#    goes through the stand-in, as a browser on the site would:
+node $P/browser/check-viewer.mjs --url http://127.0.0.1:8845/islet-explorer/ \
+    --password-file $SCRATCH/standin/password --manifest $DATA/manifest.json --out $SCRATCH/viewer-check
 $P/rehearsal/run-standin.sh stop --scratch $SCRATCH/standin
 $P/rehearsal/stop-local.sh
 ```
+
+With viewer images the data folder is several GB per donor: keep `$SCRATCH` on `/data`
+(`package-local.sh` copies the dataset, and the tools hash every tile when they seal it).
 
 The workstation cannot enforce the memory cap (rootless podman on cgroups v1 ignores it;
 `run-local.sh` prints this). The trial under the real 4 GiB cap is a VM step.
