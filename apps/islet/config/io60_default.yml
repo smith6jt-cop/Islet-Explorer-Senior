@@ -156,7 +156,8 @@ labels:
      parent: Endocrine, kind: qc, sets: [pc_primary, pc_detail]}
   - {name: "Endocrine (unresolved subtype)", display: "CD99 endocrine, no hormone above floor", color: "#706220",
      parent: Endocrine, kind: qc, sets: [pc_primary, pc_detail]}
-  - {name: Exocrine, display: Exocrine, color: "#c1b7a6", sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: Exocrine, display: Exocrine, color: "#c1b7a6",
+     sets: [pc_primary, pc_detail, pc_islet_class, xe_pancreas_lineage, xe_common_lineage]}
   - {name: Blood vessel, display: Blood vessel, color: "#b34b50", sets: [pc_primary, pc_detail, pc_islet_class]}
   - {name: Lymphatic, display: Lymphatic, color: "#68a69a", sets: [pc_primary, pc_detail, pc_islet_class]}
   - {name: Nerve, display: Nerve, color: "#5b558c", sets: [pc_primary, pc_detail, pc_islet_class]}
@@ -194,6 +195,59 @@ labels:
   - {name: NK cells, display: NK cells, color: "#5c8a1e", parent: Immune, sets: [pc_islet_class]}
   - {name: Immune unspecified, display: Immune unspecified, color: "#8b4776", parent: Immune, kind: qc, sets: [pc_islet_class]}
 
+  # --- Xenium: the lineages of the Cell Typing release, spelled as it spells them ---
+  # A name is declared once, so a lineage both tissues use (and a common lineage of the same
+  # name) is one entry with several sets. Endocrine is one class: the panel resolves no
+  # hormone subtype. Exocrine (declared above) is one label. Colours follow the PhenoCycler
+  # label of the corresponding class where there is one.
+  - {name: Endocrine, display: Endocrine, color: "#99853f", sets: [xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Vascular, display: Vascular, color: "#b34b50", sets: [xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Neural, display: Neural, color: "#5b558c", sets: [xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Myeloid, display: Myeloid, color: "#7b3fa1", sets: [xe_pancreas_lineage, xe_pln_lineage, xe_common_lineage]}
+  - {name: Granulocyte, display: Granulocyte, color: "#d1495b", sets: [xe_pancreas_lineage, xe_pln_lineage, xe_common_lineage]}
+  - {name: Immune_B_Plasma, display: B and plasma cells, color: "#e08b1a", sets: [xe_pancreas_lineage, xe_pln_lineage]}
+  - {name: Immune_T, display: T cells, color: "#2a6fbb", sets: [xe_pancreas_lineage]}
+  - {name: Immune_NK_ILC, display: NK cells and ILC, color: "#5c8a1e", sets: [xe_pancreas_lineage]}
+  - {name: Stromal_Fibroblast_Stellate, display: "Stromal: fibroblast and stellate", color: "#8a6f4d", sets: [xe_pancreas_lineage]}
+  - {name: Stromal_Pericyte_SMC, display: "Stromal: pericyte and smooth muscle", color: "#b89468", sets: [xe_pancreas_lineage]}
+  - {name: Uncalled_no_enrichment, display: "Uncalled: no lineage enriched", color: "#7d8287",
+     kind: qc, sets: [xe_pancreas_lineage]}
+  - {name: Uncalled_no_naming_evidence, display: "Uncalled: no naming gene evidence", color: "#969a9e",
+     kind: qc, sets: [xe_pancreas_lineage]}
+  - {name: Uncalled_below_cluster_qc, display: "Uncalled: cluster below quality control", color: "#aeb2b5",
+     kind: qc, sets: [xe_pancreas_lineage]}
+  - {name: Unavailable_no_nucleus, display: "Unavailable: no nucleus", color: "#d3d5d7",
+     kind: qc, sets: [xe_pancreas_lineage, xe_pln_lineage]}
+  # --- Xenium, lymph node: the release resolves immune identity only ---
+  - {name: T_CD4, display: CD4 T cell, color: "#4c9be8", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_CD8, display: CD8 T cell, color: "#1b4f8f", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_Treg, display: Regulatory T cell, color: "#e377c2", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_CD4_CD8_both, display: "T cell, CD4 and CD8 both detected", color: "#3bb3c3", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: NK_ILC, display: NK cells and ILC, color: "#5c8a1e", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_subset_unresolved, display: "T cell, subset unresolved", color: "#7fa3cf", parent: T_NK,
+     kind: qc, sets: [xe_pln_lineage]}
+  - {name: T_NK_unresolved, display: "T or NK cell, unresolved", color: "#a9bfd9", parent: T_NK,
+     kind: qc, sets: [xe_pln_lineage]}
+  - {name: Non_immune, display: Not immune, color: "#c1b7a6", sets: [xe_pln_lineage]}
+  - {name: Immune_uncalled, display: "Immune, uncalled", color: "#8b4776", kind: qc, sets: [xe_pln_lineage]}
+  - {name: Uncalled_ambiguous, display: "Uncalled: ambiguous", color: "#7d8287", kind: qc, sets: [xe_pln_lineage]}
+  - {name: Uncalled_not_partitioned, display: "Uncalled: not partitioned", color: "#969a9e", kind: qc, sets: [xe_pln_lineage]}
+  # --- Xenium: the common lineage names the release gives its own lineages ---
+  - {name: Stromal, display: Stromal, color: "#8a6f4d", sets: [xe_common_lineage]}
+  - {name: T_NK, display: T and NK cells, color: "#2a6fbb", sets: [xe_common_lineage]}
+  - {name: B_Plasma, display: B and plasma cells, color: "#e08b1a", sets: [xe_common_lineage]}
+  # --- Xenium: the state of a call. Recorded states, not cell identities. ---
+  - {name: class, display: Called, color: "#2f7d5b", kind: qc, sets: [xe_call_state]}
+  - {name: broad, display: Broad call only, color: "#8fb59f", kind: qc, sets: [xe_call_state]}
+  - {name: unresolved, display: Unresolved, color: "#c9a227", kind: qc, sets: [xe_call_state]}
+  - {name: uncalled, display: Uncalled, color: "#7d8287", kind: qc, sets: [xe_call_state]}
+  - {name: unavailable, display: Unavailable, color: "#d3d5d7", kind: qc, sets: [xe_call_state]}
+  # --- Xenium: the tissue of a cell after the tissue-selection layer ---
+  - {name: pancreas, display: Pancreas, color: "#c98a3c", kind: qc, sets: [xe_tissue]}
+  - {name: pancreatic_lymph_node, display: Lymph node, color: "#3f7fa6", kind: qc, sets: [xe_tissue]}
+  - {name: unassigned, display: In no tissue selection, color: "#aeb2b5", kind: qc, sets: [xe_tissue]}
+  - {name: both_masks, display: In both tissue selections, color: "#62676c", kind: qc, sets: [xe_tissue]}
+
 # The levels a composition card offers, in order, and which label set each one reads.
 label_levels:
   phenocycler:
@@ -201,6 +255,10 @@ label_levels:
     - {level: immune_class, set: pc_immune_class, display: Immune classes, of: immune cells}
     - {level: t_subtype, set: pc_t_subtype, display: T-cell subtypes, of: T cells}
     - {level: macrophage_profile, set: pc_macrophage_profile, display: Macrophage profiles, of: macrophages}
+  # For Xenium a level is the tissue an acquisition was typed as (`acquisition_tissue`).
+  xenium:
+    - {level: pancreas, set: xe_pancreas_lineage, display: Pancreas lineages, of: cells with a nucleus}
+    - {level: pancreatic_lymph_node, set: xe_pln_lineage, display: Lymph node lineages, of: cells with a nucleus}
 
 # Plain-word explanations. One sentence each; shown under a card and in "About this data".
 glossary:
@@ -212,5 +270,8 @@ glossary:
   measured_zero: "Measured zero: the measurement was made and found none."
   admitted_cell: "Admitted cell: a detection with a nucleus that passed the release's checks. A detection with no nucleus is not counted anywhere."
   immune_density: "Immune density: immune cells per mm² of the islet and its peri-islet expansion together."
+  call_state: "Call state: what the typing recorded for a cell. Called, broad call only, unresolved, uncalled, or unavailable (no nucleus, or an acquisition that could not be typed)."
+  tissue_selection: "Tissue selection: a saved outline of pancreas or lymph node on a Xenium region. Every cell is kept; a cell in no selection is shown as in none. The selections are not a reviewed partition."
+  typing_eligible: "Typing-eligible cell: a cell with a nucleus. A cell with no nucleus is in no denominator."
   donor_unit: "The donor is the unit of comparison. Cells and islets from one donor are not independent."
   trajectory_reading: "Each donor's graph is fitted on that donor's islets alone, from their cell composition, starting at the donor's fitted islet with the lowest measured immune density. The ordering is a cross-sectional distance through islet compositions. Immune counts are part of the composition, so its association with density is descriptive. It does not show density rising over time, branching in time, or observed disease progression."
