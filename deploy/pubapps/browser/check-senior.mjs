@@ -82,7 +82,7 @@ const INSPECT = `(function() {
   if (!pane) return {visible: false, cards: [], lines: []};
   const cards = Array.from(pane.querySelectorAll('.ie-card-stack > .ie-card')).map(card => {
     const plotly = Array.from(card.querySelectorAll('.plotly.html-widget')).filter(visible);
-    const drawn = plotly.filter(el => el.querySelector('.main-svg') && el.querySelectorAll('.trace, .plot .points, .barlayer .point').length > 0);
+    const drawn = plotly.filter(el => el.querySelector('.main-svg') && el.querySelectorAll('.trace, .plot .points, .barlayer .point, .heatmaplayer image, .imagelayer image').length > 0);
     const plots = Array.from(card.querySelectorAll('.shiny-plot-output img')).filter(img => visible(img) && img.naturalWidth > 0);
     const notes = Array.from(card.querySelectorAll('.ie-callout, .ie-guard-note, .ie-card-note')).filter(visible);
     const errors = Array.from(card.querySelectorAll('.shiny-output-error')).filter(visible).map(el => el.textContent.trim().slice(0, 200));
@@ -90,7 +90,11 @@ const INSPECT = `(function() {
     const chip = card.querySelector('.ie-release-chip');
     const host = card.querySelector('.ie-viewer-host');
     const viewer = host ? (host.getAttribute('data-viewer-state') || '') : '';
-    return {id: card.dataset.cardId || '', widgets: plotly.length,
+    // A card that says its figure is an image must hold that image: a PNG the server drew.
+    const asImage = Array.from(card.querySelectorAll('[data-drawn-as="image"]')).filter(visible).length > 0;
+    const images = Array.from(card.querySelectorAll('.imagelayer image')).filter(img =>
+      (img.getAttribute('href') || img.getAttribute('xlink:href') || '').startsWith('data:image/png')).length;
+    return {id: card.dataset.cardId || '', widgets: plotly.length, asImage: asImage, images: images,
             drawn: drawn.length + plots.length + (viewer === 'shown' ? 1 : 0),
             notes: notes.length, errors: errors, busy: busy, chip: chip ? chip.textContent.trim() : ''};
   });
@@ -133,6 +137,7 @@ try {
         if (card.errors.length) problems.push(`${where}: ${card.errors[0]}`);
         if (card.drawn < 1 && card.notes < 1) problems.push(`${where}: neither drawn nor a named note`);
         if (card.widgets > card.drawn && card.notes < 1) problems.push(`${where}: a figure did not draw`);
+        if (card.asImage && card.images < 1) problems.push(`${where}: the card says its figure is an image, and no image was drawn`);
         if (card.chip && !releases.some(release => card.chip.includes(release.id))) problems.push(`${where}: its chip names no release of the manifest (${card.chip})`);
       }
       for (const line of pane.lines) {

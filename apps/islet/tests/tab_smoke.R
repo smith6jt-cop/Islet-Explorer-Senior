@@ -33,7 +33,7 @@ INSPECT_JS <- "
   if (!pane) return {visible: false, cards: [], errors: ['no visible tab pane'], release: ''};
   const cards = Array.from(pane.querySelectorAll('.ie-card-stack > .ie-card')).map(card => {
     const plotly = Array.from(card.querySelectorAll('.plotly.html-widget')).filter(visible);
-    const drawn = plotly.filter(el => el.querySelector('.main-svg') && el.querySelectorAll('.trace, .plot .points, .barlayer .point').length > 0);
+    const drawn = plotly.filter(el => el.querySelector('.main-svg') && el.querySelectorAll('.trace, .plot .points, .barlayer .point, .heatmaplayer image, .imagelayer image').length > 0);
     const plots = Array.from(card.querySelectorAll('.shiny-plot-output img')).filter(img => visible(img) && img.naturalWidth > 0);
     const notes = Array.from(card.querySelectorAll('.ie-callout, .ie-guard-note, .ie-card-note')).filter(visible);
     const errors = Array.from(card.querySelectorAll('.shiny-output-error')).filter(visible).map(el => el.textContent.trim());
@@ -41,7 +41,12 @@ INSPECT_JS <- "
     // The Viewer's framed page: drawn once the page says its layers are shown.
     const host = card.querySelector('.ie-viewer-host');
     const viewer = host ? (host.getAttribute('data-viewer-state') || '') : '';
-    return {id: card.dataset.cardId || '', widgets: plotly.length,
+    // A card that says its figure is an image (a window of too many cells to mark one by
+    // one) must hold that image: a PNG the server drew, in the figure's image layer.
+    const asImage = Array.from(card.querySelectorAll('[data-drawn-as=\"image\"]')).filter(visible).length > 0;
+    const images = Array.from(card.querySelectorAll('.imagelayer image')).filter(img =>
+      (img.getAttribute('href') || img.getAttribute('xlink:href') || '').startsWith('data:image/png')).length;
+    return {id: card.dataset.cardId || '', widgets: plotly.length, asImage: asImage, images: images,
             drawn: drawn.length + plots.length + (viewer === 'shown' ? 1 : 0), viewer: viewer,
             notes: notes.length, errors: errors, chip: chip ? chip.textContent.trim() : ''};
   });
@@ -85,6 +90,7 @@ run_smoke <- function() {
       if (length(card$errors)) failures <- c(failures, paste0(tab, "/", card$id, ": ", paste(card$errors, collapse = " | ")))
       if (card$drawn < 1L && card$notes < 1L) failures <- c(failures, paste0(tab, "/", card$id, ": neither drawn nor a named note"))
       if (card$widgets > card$drawn && card$notes < 1L) failures <- c(failures, paste0(tab, "/", card$id, ": a figure did not draw"))
+      if (isTRUE(card$asImage) && card$images < 1L) failures <- c(failures, paste0(tab, "/", card$id, ": the card says its figure is an image, and no image was drawn"))
       if (nzchar(card$viewer %||% "") && !identical(card$viewer, "shown")) failures <- c(failures, paste0(tab, "/", card$id, ": the viewer page ended as '", card$viewer, "', not shown"))
       if (!identical(card$id, "viewer_note") && !nzchar(card$chip)) failures <- c(failures, paste0(tab, "/", card$id, ": no release chip"))
       if (length(expected) && nzchar(card$chip) && !any(vapply(expected, grepl, logical(1), x = card$chip, fixed = TRUE))) {
