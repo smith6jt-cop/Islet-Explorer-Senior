@@ -12,6 +12,7 @@ The display dataset is the one folder every card of the Senior app reads. It is 
   manifest.json
   about/<release key>.json          the release's own descriptor, byte for byte
   tables/<table>.parquet
+  tables/pc_cells/c-<16 hex>.parquet   one donor's cells (see "The per-cell tables")
   images/range-probe.ome.tiff       one small synthetic image (see "The probe image")
   images/t-<16 hex>/                one donor's viewer tiles, where the export was given any
                                     (see "The viewer"): <n>.dzi, <n>_files/<level>/<x>_<y>.jpg
@@ -82,6 +83,12 @@ and `.jpg`.
   (with the `donor_aliases` it declares, so a card that sets two releases side by side joins
   `112` to `0112` through the declaration and nothing else) and `donor_status`.
 - `status_note` is per release.
+- A table entry that also carries `partition_of`, `partition` and `bytes` is one donor's file
+  of a per-cell table: `partition_of` names the table (`pc_cells`), `partition` the donor.
+  Everything else about it is an ordinary entry -- its own `path`, `sha256`, `rows`, `columns`,
+  `source` (that donor's cell file in the release) and `source_sha256` -- so every check of a
+  table holds for it unchanged. The app reads such a table one donor at a time and refuses a
+  read that names none.
 
 ## Tables of the first export (PhenoCycler)
 
@@ -116,6 +123,79 @@ First-step and intermediate typing columns and pooled (cohort-wide) ordering fie
 `label_sets` of the first export: `pc_primary`, `pc_immune_class`, `pc_t_subtype`,
 `pc_macrophage_profile`, `pc_detail` (the labels of each `level` in `pc_donor_composition`), and
 `pc_islet_class` (the 16 classes of `pc_islet_composition`).
+
+## The per-cell tables (PhenoCycler)
+
+The release holds one file of admitted cells per donor (`pancreas_manifest.csv` names it) and
+one file of the cells of its display embedding (`pancreas_umap.h5ad`). `display_export/cells.py`
+reads them one donor at a time.
+
+**Pin.** The descriptor names the release's own list of its cell files
+(`islet_inflammation_order.cell_file_manifest`) and that list's sha256; the list names each
+file's sha256. The export holds the list to the descriptor and every cell file it reads to
+the list, so the descriptor's pin reaches every cell. Each cell file must also declare the
+pinned release id.
+
+**Which cells.** A cell is carried only where the release marks it eligible for analysis
+(`qc_analysis_eligible`); the rows of a donor's file are then exactly the cells its roster
+counts. No detection without a nucleus is among them. No first-step, intermediate or
+`source_*` typing column is exported.
+
+**Key.** `object_id` is the release's own cell key, the QuPath UUID. Each is held to the
+canonical lower-case spelling and to being unique within its donor, and is stored as a
+16-byte UUID that reads back as the same text. No row is matched by position or by row
+order anywhere; the embedding's cells are found among their donor's cells by key.
+
+| table | one row is | source in the release | columns |
+|---|---|---|---|
+| `pc_cells` (one file per donor) | admitted cell | that donor's cell file: obs, `obsm["spatial"]` | `object_id, donor, x_um, y_um, signed_dist_islet_um, primary, detail, macrophage_profile, islet_region, islet_membership_count, islet_id, endocrine_object_class, endocrine_object_id` |
+| `pc_cell_umap` | cell of the release's display embedding | `pancreas_umap.h5ad` | `object_id, donor, disease, primary, detail, macrophage_profile, umap_status, umap_x, umap_y` |
+| `pc_neighborhood_counts` | donor × islet region × distance bin × class | counted from the cells | `donor, disease, islet_region, distance_bin, distance_from_um, distance_to_um, primary, detail, macrophage_profile, cells` |
+| `pc_endocrine_objects` | donor × endocrine-object class × class of cell | counted from the cells | `donor, disease, object_class, objects, object_cells, primary, cells, objects_with_class` |
+| `pc_islet_markers` | islet × region × marker | averaged over the islet's own cells (`layers["typing_scaled"]`) | `islet_id, donor, region, marker, cells, n_measured, mean_scaled` |
+
+- `pc_cells` rows are copied, in the release's order. `x_um` / `y_um` are the release's own
+  32-bit coordinates; `signed_dist_islet_um` is its distance from the nearest islet's border
+  (negative inside), stored in 32 bits. `primary` is the final class, `detail` the deepest
+  class the hierarchy gives, `macrophage_profile` a macrophage's profile where it has one.
+  `islet_region` is the release's own: `core`, `peri`, `multiple peri-islet bands`, `outside`.
+  A cell in the peri-islet expansions of two or more islets has an empty `islet_id` -- the
+  release assigns it to none of them -- and `islet_membership_count` says how many.
+  `endocrine_object_class` / `endocrine_object_id` name the islet, endocrine cluster or
+  single endocrine cell whose core the cell lies in, and are empty elsewhere.
+- The three counted tables exist so that no card has to read the cohort's cells: a card that
+  shows every donor reads one of them. Their `source` in the manifest is the release's list
+  of cell files, whose hash binds every file.
+- `pc_neighborhood_counts`: every cell is counted exactly once. `distance_bin` is 0 inside an
+  islet's border (`distance_from_um` empty), then the bins from 0, 20, 40, 60, 100, 200 and
+  400 µm (the last has an empty `distance_to_um`); it is empty for a cell with no recorded
+  distance. Region and distance are two different records and both are kept. Cells in an
+  expansion are counted as cells here, once each, not as memberships.
+- `pc_endocrine_objects`: `objects` and `object_cells` are the objects of that class holding
+  at least one admitted cell, and their cells; both repeat on every row of one donor and
+  class. `cells` and `objects_with_class` are the cells of one class in them and the objects
+  holding such a cell. A donor with no row for a class has a measured zero.
+- `pc_islet_markers`: `region` is `core` or `peri`; `cells` the islet's own cells there (a
+  cell in two expansions is in no islet's `peri`); `n_measured` those with a value of the
+  marker; `mean_scaled` the mean of the release's scaled values over them -- the same quantity
+  as `pc_donor_markers.mean_scaled`, empty where `n_measured` is 0. A marker the donor has no
+  measurement of has no row: unavailable, not zero.
+- `pc_cell_umap` is the release's own embedding of a class-stratified sample; `umap_x` /
+  `umap_y` are empty where `umap_status` says the cell lacks a marker the embedding uses.
+  Nothing is fitted by the exporter or the app.
+
+**Held to the release's own summaries** (a difference stops the export): each donor's rows
+against the roster's cells; each islet's core cells against the islet table's `n_core`, and
+each donor's memberships against its `n_peri`; every class-by-marker row of the release's
+`donor_markers.parquet` at the class level (measured cells exactly, the mean to one part in
+a million), recomputed from the cells' scaled layer; the counted tables against the roster
+and the islet table.
+
+More `label_sets`: `pc_islet_region`, `pc_object_class`, `pc_umap_status`; the cells' classes
+join `pc_primary`, `pc_detail` and `pc_macrophage_profile`.
+
+Measured on the export of 2026-11-18: 31,305,278 cells in 25 files, 774,251,940 bytes
+(9.8 to 58.4 MB per donor), about 24.7 bytes per cell, of which the key is 16.
 
 ## Tables of the Xenium release
 
@@ -292,6 +372,9 @@ re-hashes every table and every viewer tile against the manifest, recounts the t
 image's size, re-hashes the source descriptor against the pin, and
 prints the release's own totals (donors, cells, islets, fitted islets, islets at measured zero)
 beside the totals recomputed from the exported tables. A difference is an error.
+A donor's per-cell file is hashed, and its rows, columns and size are read from its footer;
+it is never read whole. The per-cell files must be one per donor of the roster, each with
+the roster's cells.
 
 The Xenium release takes more arguments, on `plan`, `export` and `verify` alike:
 

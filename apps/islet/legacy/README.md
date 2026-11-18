@@ -15,7 +15,8 @@ Each comes back as a card on the display dataset, at the step the plan names
 |---|---|---|
 | `mod_plot_*`, `card_s1_size_composition.R`, `cohort_filter.R`, `mod_cohort.R` | the Plot cards | PhenoCycler additions |
 | `mod_trajectory_*`, `card_s2_trajectory.R`, `data_loading.R` | Trajectory graph; each donor's own ordering | PhenoCycler additions |
-| `mod_spatial_*`, `spatial_helpers.R`, `segmentation_helpers.R`, `drilldown_helpers.R`, `card_x1_gradient.R`, `card_s3_compartments.R` | the per-cell cards | Per-cell cards |
+| `mod_spatial_*`, `spatial_helpers.R`, `drilldown_helpers.R`, `card_x1_gradient.R`, `card_s3_compartments.R` | the per-cell cards, rebuilt 2026-11-18: Tissue Scatter Plot, Selected endocrine object, Endocrine objects per donor, Cell distribution around islets, Phenotype composition & enrichment, Distance-to-islet profile (and UMAP, Multi-Feature Heatmap) | Per-cell cards |
+| `segmentation_helpers.R` | Segmentation Map: not rebuilt. The release holds each cell's centre and no outline of a cell or an object; the card waits for outlines in the dataset | — |
 | `mod_viewer_*`, `viewer_helpers.R`, `tissuumaps_service.R` | Viewer | Viewer |
 | `card_x2_overlay.R`, `card_x3_identity.R` | Post-Xenium IF overlay; IF hormone identity | Selected formats |
 | `card_g1_grid.R`, `card_n1_sections.R` | Donor composition, two panels; Inventory | Xenium and Both cards |

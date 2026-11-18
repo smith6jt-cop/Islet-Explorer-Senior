@@ -17,6 +17,12 @@ their status, a hash per table, and the domain file (`config/io60_default.yml`).
 - Tables are read only through `ie_release_table()`, which uses the one bounded DuckDB connection
   (`ie_duckdb_connect()`: 2 threads, 1 GB, 2 GiB spill, limits set in code). No `arrow`, `readr`,
   `readxl`, `reticulate`: the container image lacks them and a test fails on a call.
+- The per-cell table (`pc_cells`) is one file per donor and is read **one donor at a time**:
+  `ie_release_table("pc_cells", partition = <donor>, ...)`. A read without a donor is refused
+  and a test greps for one. Count or bin a donor's cells in the database (`select`,
+  `group_by`, values through `?`) rather than pulling its rows into R, and never keep a
+  donor's cells in memory. A card that shows every donor reads a table the exporter counted
+  (`pc_neighborhood_counts`, `pc_endocrine_objects`, `pc_islet_markers`), never the cells.
 - The environment is read only through `ie_env()` / `ie_flag()`. In production a variable outside
   the container worker's list returns its default. A direct read of the environment fails a test.
 - No release id, donor id or cohort size is written in app code or in the domain file; a test
@@ -83,6 +89,12 @@ release's own hierarchy is the question (the endocrine parent, `Exocrine`).
 - Validate every browser-supplied choice with `islet_valid_scalar_choice()` /
   `islet_valid_choice_vector()` before using it.
 - Build a figure in one function that both the renderer and any download use.
+- A figure of more marks than a browser can draw is reduced on the server, and the card says
+  what is drawn: every cell counted into an image (Tissue Scatter Plot) or into bins
+  (Distance-to-islet profile). Nothing is sampled silently. A card whose figure is an image
+  says so in `data-drawn-as`, and the browser checks then require the image.
+- The release holds no outline of a cell or of an object, so none is drawn (there is no
+  Segmentation Map). It holds one embedding, of sampled cells; the app fits none.
 - Typography is `ISLET_FONT_SIZES` / `theme_islet()` / `plotly_islet_fonts()` /
   `plotly_islet_config()`.
 
