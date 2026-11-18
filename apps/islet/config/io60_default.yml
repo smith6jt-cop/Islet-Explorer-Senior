@@ -195,6 +195,23 @@ labels:
   - {name: NK cells, display: NK cells, color: "#5c8a1e", parent: Immune, sets: [pc_islet_class]}
   - {name: Immune unspecified, display: Immune unspecified, color: "#8b4776", parent: Immune, kind: qc, sets: [pc_islet_class]}
 
+  # --- where a cell lies, relative to the islets: the release's own four regions ---
+  # Recorded positions, not cell identities. The release calls the peri-islet expansion a
+  # band; the app shows its own word.
+  - {name: core, display: Islet core, color: "#0066cc", kind: qc, sets: [pc_islet_region]}
+  - {name: peri, display: Peri-islet expansion, color: "#00a6a6", kind: qc, sets: [pc_islet_region]}
+  - {name: multiple peri-islet bands, display: "Peri-islet expansion of two or more islets", color: "#7a5cc0",
+     kind: qc, sets: [pc_islet_region]}
+  - {name: outside, display: Outside every islet and expansion, color: "#8a8f94", kind: qc, sets: [pc_islet_region]}
+  # --- the endocrine objects a cell can lie in ---
+  - {name: Islet, display: Islet, color: "#287cac", kind: qc, sets: [pc_object_class]}
+  - {name: EndocrineCluster, display: Endocrine cluster, color: "#cf6c30", kind: qc, sets: [pc_object_class]}
+  - {name: EndocrineSingle, display: Single endocrine cell, color: "#4c8b58", kind: qc, sets: [pc_object_class]}
+  # --- whether a sampled cell has a place in the release's display embedding ---
+  - {name: complete profile, display: Placed, color: "#2f7d5b", kind: qc, sets: [pc_umap_status]}
+  - {name: "missing marker: excluded from UMAP", display: "No position: a marker of the embedding is missing",
+     color: "#aeb2b5", kind: qc, sets: [pc_umap_status]}
+
   # --- Xenium: the lineages of the Cell Typing release, spelled as it spells them ---
   # A name is declared once, so a lineage both tissues use (and a common lineage of the same
   # name) is one entry with several sets. Endocrine is one class: the panel resolves no
