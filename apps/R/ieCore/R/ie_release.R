@@ -131,10 +131,36 @@ ie_release_read <- function(data_root, verify_hashes = FALSE) {
     tables[[name]]$full_path <- resolved
   }
   display$tables <- tables
+  display$partitions <- .ie_partitions_checked(tables)
   display$viewer <- .ie_viewer_checked(display$viewer, releases, root)
   display$root <- root
   display$git_commit <- manifest$git_commit
   display
+}
+
+#' The per-donor files of a per-cell table. A partition is an ordinary table entry that also
+#' names the table it is a part of (`partition_of`) and the donor it holds (`partition`).
+#' @return partitioned table -> donor -> the name of that donor's entry
+.ie_partitions_checked <- function(tables) {
+  one <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+  partitions <- list()
+  for (name in names(tables)) {
+    # `[[`, not `$`: `$partition` would match `partition_of` when `partition` is absent.
+    whole <- tables[[name]][["partition_of"]]
+    donor <- tables[[name]][["partition"]]
+    if (is.null(whole) && is.null(donor)) next
+    if (!one(whole) || !one(donor)) {
+      .ie_release_stop("table '", name, "' is a partition without its table or its donor")
+    }
+    if (whole %in% names(tables)) {
+      .ie_release_stop("table '", whole, "' is both one table and a partitioned one")
+    }
+    if (!is.null(partitions[[whole]][[donor]])) {
+      .ie_release_stop("table '", whole, "' has two files for one donor")
+    }
+    partitions[[whole]][[donor]] <- name
+  }
+  partitions
 }
 
 IE_VIEWER_BACKENDS <- c("none", "tissuumaps-static")
@@ -234,9 +260,17 @@ ie_release <- function() {
 
 ie_release_loaded <- function() !is.null(.ie_release_state$release)
 
-#' TRUE when the dataset holds every one of `tables`.
+#' TRUE when the dataset holds every one of `tables` (a per-cell table counts when it has a
+#' file for at least one donor).
 ie_release_has <- function(tables) {
-  ie_release_loaded() && all(tables %in% names(ie_release()$tables))
+  if (!ie_release_loaded()) return(FALSE)
+  release <- ie_release()
+  all(tables %in% c(names(release$tables), names(release$partitions)))
+}
+
+#' The donors a per-cell table has a file for.
+ie_release_partitions <- function(name) {
+  names(ie_release()$partitions[[name]]) %||% character(0)
 }
 
 #' One release's block of the manifest (`release_id`, `status`, `modality`, `counts`, ...).
@@ -258,12 +292,34 @@ ie_release_table_entry <- function(name) {
 #'
 #' Whole small tables are kept in memory after the first read. `where` is a SQL condition with
 #' `?` placeholders bound from `params`; a filtered read is never cached.
-ie_release_table <- function(name, columns = NULL, where = NULL, params = list()) {
-  entry <- ie_release_table_entry(name)
-  cacheable <- is.null(columns) && is.null(where)
+#'
+#' A per-cell table is one file per donor and is read ONE donor at a time: `partition` names
+#' the donor, and a read without it is refused, so no card can pull the cohort's cells. Such
+#' a read is never cached. `select`, `group_by`, `order_by` and `limit` let the database
+#' count or bin a donor's cells instead of handing every row to R; they are SQL written in
+#' the card's code (never text from the browser), and their values go through `?`
+#' placeholders in `select_params` and `params`.
+ie_release_table <- function(name, columns = NULL, where = NULL, params = list(), partition = NULL,
+                             select = NULL, select_params = list(), group_by = NULL,
+                             order_by = NULL, limit = NULL) {
+  parts <- ie_release()$partitions[[name]]
+  if (!is.null(parts)) {
+    if (!is.character(partition) || length(partition) != 1L || is.na(partition) ||
+        is.null(parts[[partition]])) {
+      .ie_release_stop("table '", name, "' is read one donor at a time; no file for the donor asked")
+    }
+    entry <- ie_release_table_entry(parts[[partition]])
+  } else {
+    if (!is.null(partition)) .ie_release_stop("table '", name, "' is not a per-donor table")
+    entry <- ie_release_table_entry(name)
+  }
+  cacheable <- is.null(parts) && is.null(columns) && is.null(where) && is.null(select) &&
+    is.null(group_by) && is.null(order_by) && is.null(limit)
   cache <- .ie_release_state$cache
   if (cacheable && !is.null(cache[[name]])) return(cache[[name]])
-  frame <- ie_read_parquet(entry$full_path, columns = columns, where = where, params = params)
+  frame <- ie_read_parquet(entry$full_path, columns = columns, where = where, params = params,
+                           select = select, select_params = select_params, group_by = group_by,
+                           order_by = order_by, limit = limit)
   if (cacheable) assign(name, frame, envir = cache)
   frame
 }

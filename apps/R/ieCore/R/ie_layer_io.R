@@ -114,15 +114,36 @@ ie_duckdb_disconnect <- function() {
 #'
 #' The app's only table reader. `columns` are quoted as identifiers; `where` is a SQL condition
 #' whose values come only through `?` placeholders in `params`.
+#'
+#' `select` (in place of `columns`), `group_by` and `order_by` are SQL written in the calling
+#' code -- never text from the browser -- so a large table can be counted or binned in the
+#' database and only the result handed to R. Values in `select` go through `?` placeholders
+#' bound from `select_params`; `limit` is a whole number.
 #' @export
-ie_read_parquet <- function(path, columns = NULL, where = NULL, params = list()) {
+ie_read_parquet <- function(path, columns = NULL, where = NULL, params = list(), select = NULL,
+                            select_params = list(), group_by = NULL, order_by = NULL, limit = NULL) {
   if (length(path) != 1L || is.na(path) || !file.exists(path)) {
     stop("ie_read_parquet(): file not found: ", paste(path, collapse = ""), call. = FALSE)
   }
-  select <- if (is.null(columns)) "*" else paste(.ie_sql_ident(columns), collapse = ", ")
+  if (!is.null(select) && !is.null(columns)) {
+    stop("ie_read_parquet(): give columns or select, not both", call. = FALSE)
+  }
+  if (is.null(select)) {
+    select <- if (is.null(columns)) "*" else paste(.ie_sql_ident(columns), collapse = ", ")
+    select_params <- list()
+  }
   sql <- sprintf("SELECT %s FROM read_parquet(?)", select)
   if (!is.null(where)) sql <- paste(sql, "WHERE", where)
+  if (!is.null(group_by)) sql <- paste(sql, "GROUP BY", group_by)
+  if (!is.null(order_by)) sql <- paste(sql, "ORDER BY", order_by)
+  if (!is.null(limit)) {
+    if (!is.numeric(limit) || length(limit) != 1L || !is.finite(limit) || limit < 0) {
+      stop("ie_read_parquet(): limit must be one whole number", call. = FALSE)
+    }
+    sql <- paste(sql, "LIMIT", format(floor(limit), scientific = FALSE))
+  }
+  # Placeholders are bound in the order they appear: the select list, the file, the condition.
   frame <- DBI::dbGetQuery(ie_duckdb_connect(), sql,
-                           params = c(list(normalizePath(path, mustWork = TRUE)), params))
+                           params = c(select_params, list(normalizePath(path, mustWork = TRUE)), params))
   as.data.frame(frame, stringsAsFactors = FALSE)
 }
