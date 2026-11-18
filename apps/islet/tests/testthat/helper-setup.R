@@ -106,18 +106,67 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
   donor_markers$n_positive <- as.integer((seq_len(nrow(donor_markers)) * 13) %% 101)
   donor_markers$positive_fraction <- donor_markers$n_positive / donor_markers$n_measured
   donor_markers$mean_scaled <- donor_markers$positive_fraction / 2
+  # The per-cell tables: one file per donor, and what the exporter counts from the cells.
+  cells <- .fixture_cells(donors, islets)
+  bin <- findInterval(cells$signed_dist_islet_um, c(0, 20, 40, 60, 100, 200, 400))
+  edges_um <- c(NA, 0, 20, 40, 60, 100, 200, 400, NA)
+  neighborhood <- stats::aggregate(
+    cells ~ donor + islet_region + distance_bin + primary + detail + macrophage_profile,
+    data = transform(cells, cells = 1L, distance_bin = bin,
+                     macrophage_profile = ifelse(is.na(macrophage_profile), "", macrophage_profile)), FUN = sum)
+  neighborhood$macrophage_profile[neighborhood$macrophage_profile == ""] <- NA
+  neighborhood$disease <- donors$disease[match(neighborhood$donor, donors$donor)]
+  neighborhood$distance_from_um <- edges_um[neighborhood$distance_bin + 1L]
+  neighborhood$distance_to_um <- edges_um[neighborhood$distance_bin + 2L]
+  in_object <- cells[!is.na(cells$endocrine_object_id), ]
+  objects <- do.call(rbind, lapply(split(in_object, list(in_object$donor, in_object$endocrine_object_class), drop = TRUE), function(part) {
+    by <- split(part, part$primary)
+    data.frame(donor = part$donor[[1]], disease = donors$disease[match(part$donor[[1]], donors$donor)],
+               object_class = part$endocrine_object_class[[1]], objects = length(unique(part$endocrine_object_id)),
+               object_cells = nrow(part), primary = names(by), cells = vapply(by, nrow, 1L),
+               objects_with_class = vapply(by, function(x) length(unique(x$endocrine_object_id)), 1L),
+               stringsAsFactors = FALSE)
+  }))
+  # Donor C3 has no measurement of marker M3; islet-02 has no measured cell of M2.
+  islet_markers <- expand.grid(islet_id = islets$islet_id, region = c("core", "peri"),
+                               marker = c("M1", "M2", "M3"), stringsAsFactors = FALSE)
+  islet_markers$donor <- islets$donor[match(islet_markers$islet_id, islets$islet_id)]
+  islet_markers <- islet_markers[!(islet_markers$donor == "C3" & islet_markers$marker == "M3"), ]
+  islet_markers$cells <- 8L
+  islet_markers$n_measured <- ifelse(islet_markers$islet_id == "islet-02" & islet_markers$marker == "M2", 0L, 7L)
+  islet_markers$mean_scaled <- ifelse(islet_markers$n_measured > 0,
+                                      ((seq_len(nrow(islet_markers)) * 17) %% 50) / 100, NA_real_)
+  umap <- do.call(rbind, lapply(split(cells, cells$donor), function(part) {
+    part <- part[seq(1, nrow(part), length.out = 12), ]
+    data.frame(object_id = part$object_id, donor = part$donor,
+               disease = donors$disease[match(part$donor, donors$donor)], primary = part$primary,
+               detail = part$detail, macrophage_profile = part$macrophage_profile,
+               umap_status = c(rep("complete profile", 11), "missing marker: excluded from UMAP"),
+               umap_x = c(seq(-3, 3, length.out = 11), NA), umap_y = c(sin(seq_len(11)), NA),
+               stringsAsFactors = FALSE)
+  }))
   frames <- list(pc_donors = donors, pc_donor_markers = donor_markers, pc_donor_composition = composition, pc_islets = islets,
                  pc_islet_composition = islet_composition, pc_trajectory_points = points,
-                 pc_trajectory_nodes = nodes, pc_trajectory_edges = edges)
-  if (!is.null(tables)) frames <- frames[tables]
+                 pc_trajectory_nodes = nodes, pc_trajectory_edges = edges, pc_cell_umap = umap,
+                 pc_neighborhood_counts = neighborhood, pc_endocrine_objects = objects,
+                 pc_islet_markers = islet_markers)
+  for (donor in donors$donor) frames[[paste0("pc_cells.", donor)]] <- cells[cells$donor == donor, ]
+  if (!is.null(tables)) frames <- frames[grepl(paste0("^(", paste(tables, collapse = "|"), ")([.]|$)"), names(frames))]
   entries <- list()
   for (name in names(frames)) {
-    path <- file.path(data_root, "tables", paste0(name, ".parquet"))
-    DBI::dbWriteTable(con, name, frames[[name]], overwrite = TRUE)
-    DBI::dbExecute(con, sprintf("COPY %s TO '%s' (FORMAT PARQUET)", name, path))
-    entries[[name]] <- list(path = paste0("tables/", name, ".parquet"),
+    part <- startsWith(name, "pc_cells.")
+    # A donor's file is named after nothing that identifies the donor.
+    relative <- if (part) sprintf("tables/pc_cells/c-%016d.parquet", length(entries)) else paste0("tables/", name, ".parquet")
+    path <- file.path(data_root, relative)
+    dir.create(dirname(path), showWarnings = FALSE)
+    DBI::dbWriteTable(con, "staged", frames[[name]], overwrite = TRUE)
+    keyed <- if ("object_id" %in% names(frames[[name]])) "SELECT * REPLACE (CAST(object_id AS UUID) AS object_id) FROM staged" else "SELECT * FROM staged"
+    DBI::dbExecute(con, sprintf("COPY (%s) TO '%s' (FORMAT PARQUET)", keyed, path))
+    entries[[name]] <- list(path = relative,
                             sha256 = unname(tools::sha256sum(path)), rows = nrow(frames[[name]]),
                             release = "phenocycler", unit = "row", columns = names(frames[[name]]))
+    if (part) entries[[name]] <- c(entries[[name]], list(partition_of = "pc_cells",
+                                                         partition = sub("^pc_cells[.]", "", name)))
   }
   writeLines('{"release_id": "fixture-release-1", "method": "A made-up method sentence."}',
              file.path(data_root, "about", "phenocycler.json"))
@@ -139,10 +188,55 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
       tables = entries,
       label_sets = list(pc_primary = list("Alpha", "Beta", "Exocrine", "Immune"),
                         pc_immune_class = list("Imm-T-cell", "Imm-B-cell", "Imm-plasma-cell"),
+                        pc_detail = list("Alpha", "Beta", "Exocrine", "T-CD8", "Imm-macrophage"),
+                        pc_macrophage_profile = list("Macrophage_Gal3+"),
+                        pc_islet_region = list("core", "peri", "multiple peri-islet bands", "outside"),
+                        pc_object_class = list("Islet", "EndocrineCluster", "EndocrineSingle"),
+                        pc_umap_status = list("complete profile", "missing marker: excluded from UMAP"),
                         pc_islet_class = as.list(classes))))
   manifest <- mutate(manifest)
   jsonlite::write_json(manifest, file.path(data_root, "manifest.json"), auto_unbox = TRUE, pretty = TRUE)
   data_root
+}
+
+# Made-up cells for the fixture's three donors: each islet's core cells (as many as the islet
+# table's n_core), eight cells of its peri-islet expansion, one cell per donor in the
+# expansions of two islets, one endocrine cluster of three cells, two single endocrine cells,
+# and cells outside every islet at distances up to 600 micrometres. Keys are made-up UUIDs.
+.fixture_cells <- function(donors, islets) {
+  rows <- list()
+  add <- function(donor, n, region, islet = NA, memberships = 0L, distance = 0, object_class = NA,
+                  object = NA, origin = c(0, 0)) {
+    k <- length(rows)
+    i <- seq_len(n)
+    primary <- c("Exocrine", "Immune", "Alpha", "Beta")[1 + (i + k) %% 4]
+    macrophage <- primary == "Immune" & (i + k) %% 3 == 0
+    rows[[k + 1L]] <<- data.frame(
+      donor = donor, x_um = origin[1] + 9 * (i %% 9), y_um = origin[2] + 7 * (i %/% 9),
+      signed_dist_islet_um = distance + (i %% 5), primary = primary,
+      detail = ifelse(primary != "Immune", primary, ifelse(macrophage, "Imm-macrophage", "T-CD8")),
+      macrophage_profile = ifelse(macrophage, "Macrophage_Gal3+", NA), islet_region = region,
+      islet_membership_count = memberships, islet_id = islet, endocrine_object_class = object_class,
+      endocrine_object_id = object, stringsAsFactors = FALSE)
+  }
+  for (d in seq_len(nrow(donors))) {
+    donor <- donors$donor[d]
+    mine <- islets[islets$donor == donor, ]
+    for (j in seq_len(nrow(mine))) {
+      at <- c(400 * j, 300 * d)
+      add(donor, mine$n_core[j], "core", mine$islet_id[j], 1L, -9, "Islet", mine$islet_id[j], at)
+      add(donor, 8L, "peri", mine$islet_id[j], 1L, 4, origin = at + c(0, 80))
+    }
+    add(donor, 1L, "multiple peri-islet bands", NA, 2L, 12, origin = c(600, 300 * d + 90))
+    add(donor, 3L, "outside", NA, 0L, 70, "EndocrineCluster", paste0("cluster-", donor), c(100, 300 * d))
+    for (s in 1:2) add(donor, 1L, "outside", NA, 0L, 150, "EndocrineSingle", paste0("single-", donor, "-", s),
+                       c(150 + 20 * s, 300 * d))
+    for (far in c(25, 45, 70, 150, 300, 600)) add(donor, 30L, "outside", distance = far, origin = c(far * 3, 300 * d + 150))
+  }
+  cells <- do.call(rbind, rows)
+  hex <- sprintf("%012x", seq_len(nrow(cells)))
+  cells$object_id <- paste0("0f8fad5b-d9cb-469f-a165-", hex)
+  cells[, c("object_id", setdiff(names(cells), "object_id"))]
 }
 
 .app_dir <- dirname(dirname(.find_source("app.R")))

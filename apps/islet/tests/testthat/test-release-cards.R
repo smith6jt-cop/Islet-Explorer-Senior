@@ -17,7 +17,8 @@ test_that("the registry is consistent and every card has its two functions", {
 test_that("a tab appears only when the dataset holds its tables", {
   groups <- evalq(ie_rail_groups(), app)
   expect_identical(vapply(groups, `[[`, "", "label"), c("PhenoCycler", "Images"))
-  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), c("Cohort", "Plot", "Trajectory", "Viewer"))
+  expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"),
+                   c("Cohort", "Plot", "Trajectory", "Spatial", "Neighborhoods", "Viewer"))
   ie_release_boot(.fixture_dataset(tables = "pc_donors"), config_dir = .app_config_dir)
   expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), "Viewer")
   expect_length(evalq(ie_cards_available(), app), 0L)
