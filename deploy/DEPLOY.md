@@ -14,6 +14,14 @@ The workstation rehearsal runs end to end. Every VM step below waits for its gat
 **2026-11-17:** the viewer trial -- the images of one donor, as tiles in the image store,
 shown by the bundled TissUUmaps page -- passed the workstation rehearsal and the browser
 check. No viewer file or tile has been transferred.
+**2026-11-18:** the per-cell tables and the cards that read them (Spatial, Neighborhoods,
+UMAP, Multi-Feature Heatmap) passed the workstation rehearsal at `f6c292b` on dataset
+`senior-display-20261118-f6c292ba`: 0.77 GB of per-cell tables, one file per donor. In the
+container, with the largest donor (2,334,447 cells) in the Tissue Scatter Plot and three
+browser sessions that each opened every tab, the app's R process peaked at 0.52 GiB
+resident and every process in the container together held 0.73 GiB. The workstation cannot
+enforce the cap; the trial under the real 4 GiB cap is still a VM step. Nothing has been
+transferred.
 
 ## Words
 
