@@ -46,13 +46,26 @@ def git_state() -> tuple[str, bool]:
     return commit, bool(tracked.strip() or untracked.strip())
 
 
-def write_table(table: pa.Table, path: Path) -> None:
-    """One table as one Parquet file whose bytes depend only on its values."""
+def write_table(table: pa.Table, path: Path, *, plain_columns: tuple[str, ...] = (),
+                split_columns: tuple[str, ...] = ()) -> None:
+    """One table as one Parquet file whose bytes depend only on its values. ``plain_columns``
+    are written without a dictionary (a key that never repeats); ``split_columns`` are
+    floating-point columns written byte-stream-split, which compresses them better."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    apart = set(plain_columns) | set(split_columns)
     pq.write_table(
         table.replace_schema_metadata(None), path,
-        compression="zstd", compression_level=9, use_dictionary=True, write_statistics=True,
+        compression="zstd", compression_level=9,
+        use_dictionary=[name for name in table.column_names if name not in apart] if apart else True,
+        use_byte_stream_split=list(split_columns) if split_columns else False,
+        write_statistics=True,
         row_group_size=1 << 20, version="2.6", data_page_version="1.0", store_schema=False)
+
+
+def table_shape(path: Path) -> tuple[int, list[str]]:
+    """(rows, column names) of a written table, from its footer alone."""
+    meta = pq.ParquetFile(path)
+    return meta.metadata.num_rows, list(meta.schema_arrow.names)
 
 
 def read_tables(folder: Path, entries: dict) -> dict[str, pa.Table]:

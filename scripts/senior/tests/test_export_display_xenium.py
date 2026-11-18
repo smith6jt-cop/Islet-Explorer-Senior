@@ -291,12 +291,8 @@ XENIUM_LABELS = {
 def write_domain(path: Path, *, drop: str | None = None, with_phenocycler: bool = False) -> Path:
     declared = dict(XENIUM_LABELS)
     if with_phenocycler:
-        for name, sets in {
-                "Alpha": ["pc_primary", "pc_islet_class"], "Immune": ["pc_primary"],
-                "T cells": ["pc_islet_class"], "Imm-T-cell": ["pc_immune_class"],
-                "Imm-asked-not-acquired": ["pc_immune_class"]}.items():
-            declared[name] = sets
-        declared["Exocrine"] = [*declared["Exocrine"], "pc_primary", "pc_islet_class"]
+        for name, sets in base.PC_LABELS.items():
+            declared[name] = [*declared.get(name, []), *sets]
     lines = ["labels:"]
     for name, sets in declared.items():
         if name != drop:

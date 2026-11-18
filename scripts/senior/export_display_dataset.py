@@ -37,7 +37,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from display_export import labels, manifest, phenocycler, probe_image, viewer, xenium  # noqa: E402
+from display_export import cells, labels, manifest, phenocycler, probe_image, viewer, xenium  # noqa: E402
 from display_export.sources import (  # noqa: E402
     ExportError, Extras, PinnedSource, parse_extras, parse_source, sha256_bytes, sha256_file)
 
@@ -82,7 +82,8 @@ def viewer_records(args, sources) -> list[dict]:
     to the pinned release it was cut for."""
     releases = {}
     for key, (source, built) in sources.items():
-        donors = {d for item in built.tables.values() if "donor" in item.table.column_names
+        donors = {d for item in built.tables.values()
+                  if item.table is not None and "donor" in item.table.column_names
                   for d in item.table["donor"].to_pylist()}
         releases[key] = (source.spec.release_id, source.spec.descriptor_sha256, donors)
     return viewer.read_arguments(getattr(args, "viewer_image", []) or [],
@@ -104,8 +105,14 @@ def held_to_records(key: str, built) -> list[str]:
     """Differences between the built tables and the release's own records, and among the
     tables. A removed donor is named, so a total that moved is never unexplained."""
     adapter = ADAPTERS[key]
-    tables = {name: item.table for name, item in built.tables.items()}
-    problems = [f"{key}: {text}" for text in adapter.consistency(tables)]
+    tables = {name: item.table for name, item in built.tables.items() if item.table is not None}
+    problems = [f"{key}: {text}" for text in [*built.problems, *adapter.consistency(tables)]]
+    parts: dict[str, dict] = {}
+    for item in built.tables.values():
+        if item.partition_of is not None:
+            parts.setdefault(item.partition_of, {})[item.partition] = item.rows
+    if hasattr(adapter, "partition_problems"):
+        problems += [f"{key}: {text}" for text in adapter.partition_problems(tables, parts)]
     found = adapter.totals(tables)
     for total in adapter.TOTALS:
         if found[total] != built.records[total]:
@@ -152,8 +159,16 @@ def describe(sources, out: Path | None, records: list[dict] | None = None) -> li
             lines.append(f"  removed by the central exclusion: {', '.join(built.removed)}")
         lines.append(f"  about/{key}.json  <- {ADAPTERS[key].DESCRIPTOR}, byte for byte")
         for name, item in built.tables.items():
-            lines.append(f"  {f'tables/{name}.parquet':<40} {item.table.num_rows:>9,} rows  "
-                         f"{item.table.num_columns:>2} columns  <- {item.source}")
+            if item.partition_of is not None:
+                continue
+            lines.append(f"  {f'tables/{name}.parquet':<40} {item.rows:>9,} rows  "
+                         f"{len(item.columns):>2} columns  <- {item.source}")
+        for whole in sorted({item.partition_of for item in built.tables.values()
+                             if item.partition_of is not None}):
+            parts = [item for item in built.tables.values() if item.partition_of == whole]
+            lines.append(f"  {f'tables/{whole}/':<40} {sum(p.rows for p in parts):>9,} rows  "
+                         f"{len(parts[0].columns):>2} columns  in {len(parts)} files, one per "
+                         "donor  <- each donor's cell file")
         for total in ADAPTERS[key].TOTALS:
             lines.append(f"  {ADAPTERS[key].TOTAL_WORDS[total]:<26} release records "
                          f"{built.records[total]:>12,}")
@@ -262,6 +277,9 @@ def write_dataset(folder: Path, sources, args, commit: str, dirty: bool,
         for name, item in built.tables.items():
             if name in tables:
                 raise ExportError(f"table {name} comes from two releases")
+            if item.partition_of is not None:
+                tables[name] = write_partition(folder, key, source, item)
+                continue
             relative = f"tables/{name}.parquet"
             manifest.write_table(item.table, folder / relative)
             tables[name] = {
@@ -297,6 +315,28 @@ def write_dataset(folder: Path, sources, args, commit: str, dirty: bool,
         expected_images=sum(1 for name in files if name.endswith(".ome.tiff")))
     (folder / manifest.MANIFEST_NAME).write_bytes(manifest.dumps(document))
     return document
+
+
+def write_partition(folder: Path, key: str, source, item) -> dict:
+    """One donor's file of a per-cell table, read again and written under a name taken from
+    its own content, never from the donor. Returns its manifest entry."""
+    table = item.load()
+    if table.num_rows != item.rows or table.column_names != item.columns:
+        raise ExportError(f"{item.source}: its cells changed while the export ran")
+    scratch = folder / "tables" / item.partition_of / "writing.parquet"
+    manifest.write_table(table, scratch, plain_columns=cells.PLAIN_COLUMNS,
+                         split_columns=cells.SPLIT_COLUMNS)
+    del table
+    digest = sha256_file(scratch)
+    relative = f"tables/{item.partition_of}/c-{digest[:16]}.parquet"
+    os.rename(scratch, folder / relative)
+    return {
+        "path": relative, "sha256": digest, "rows": item.rows, "release": key,
+        "unit": item.unit, "columns": item.columns, "source": item.source,
+        "source_sha256": source.sha256(item.source),
+        "partition_of": item.partition_of, "partition": item.partition,
+        "bytes": (folder / relative).stat().st_size,
+    }
 
 
 def command_export(args) -> int:
@@ -451,9 +491,13 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
         if _ABSOLUTE.search(text):
             problems.append(f"the manifest holds an absolute path: {text!r}")
 
+    # A partition (one donor's file of a per-cell table) is never read whole: its hash was
+    # checked above, and its rows and columns are read from its footer.
+    partitions = {n: e for n, e in entries.items() if e.get("partition_of")}
     try:
         on_disk = manifest.read_tables(
-            folder, {n: e for n, e in entries.items() if (folder / e["path"]).is_file()})
+            folder, {n: e for n, e in entries.items()
+                     if n not in partitions and (folder / e["path"]).is_file()})
     except Exception as error:  # an unreadable table is a finding, not a crash
         problems.append(f"a table could not be read: {error}")
         on_disk = {}
@@ -463,6 +507,27 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
             problems.append(f"{name}: {table.num_rows} rows, the manifest says {entry['rows']}")
         if table.column_names != entry["columns"]:
             problems.append(f"{name}: its columns are not the manifest's")
+    parts: dict[str, dict[str, dict]] = {}
+    for name, entry in sorted(partitions.items()):
+        path = folder / entry["path"]
+        if not path.is_file():
+            continue
+        try:
+            rows, columns = manifest.table_shape(path)
+        except Exception as error:
+            problems.append(f"{entry['path']}: could not be read: {error}")
+            continue
+        if rows != entry["rows"]:
+            problems.append(f"{entry['path']}: {rows} rows, the manifest says {entry['rows']}")
+        if columns != entry["columns"]:
+            problems.append(f"{entry['path']}: its columns are not the manifest's")
+        if path.stat().st_size != entry.get("bytes"):
+            problems.append(f"{entry['path']}: its size is not the manifest's")
+        if entry["partition"] in parts.setdefault(entry["release"], {}).setdefault(
+                entry["partition_of"], {}):
+            problems.append(f"{entry['partition_of']}: two files for one donor")
+        parts[entry["release"]][entry["partition_of"]][entry["partition"]] = {
+            "rows": rows, "bytes": path.stat().st_size}
 
     found_labels: dict[str, list[str]] = {}
     for key, release in sorted(releases.items()):
@@ -498,12 +563,17 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
             entry = entries[name]
             if source.sha256(entry["source"]) != entry["source_sha256"]:
                 problems.append(f"{name}: its source {entry['source']} changed since the export")
-        missing = [n for n, e in entries.items() if e["release"] == key and n not in own]
+        missing = [n for n, e in entries.items()
+                   if e["release"] == key and n not in own and n not in partitions]
         if missing:
             problems.append(f"{key}: table(s) unreadable or absent: {sorted(missing)}")
             continue
         try:
             problems += [f"{key}: {text}" for text in adapter.consistency(own)]
+            if hasattr(adapter, "partition_problems"):
+                problems += [f"{key}: {text}" for text in adapter.partition_problems(
+                    own, {whole: {donor: part["rows"] for donor, part in by_donor.items()}
+                          for whole, by_donor in parts.get(key, {}).items()})]
             found = adapter.totals(own)
             present_excluded = adapter.excluded_present(own)
             found_labels.update(adapter.label_sets(own))
@@ -530,6 +600,11 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
                 problems.append(f"{name}: the file name carries a donor id")
         for name, table in sorted(own.items()):
             lines.append(f"  {name:<24} {table.num_rows:>10,} rows")
+        for whole, by_donor in sorted(parts.get(key, {}).items()):
+            sizes = [part["bytes"] for part in by_donor.values()]
+            lines.append(f"  {whole:<24} {sum(part['rows'] for part in by_donor.values()):>10,} rows  "
+                         f"in {len(by_donor)} files, one per donor: {sum(sizes):,} bytes "
+                         f"({min(sizes):,} to {max(sizes):,} per donor)")
 
     listed_labels = display.get("label_sets", {})
     if found_labels and found_labels != listed_labels:

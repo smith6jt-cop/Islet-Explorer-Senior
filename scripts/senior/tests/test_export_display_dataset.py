@@ -12,6 +12,7 @@ import importlib.util
 import json
 import re
 import sys
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -34,7 +35,7 @@ def _load():
 
 
 X = _load()
-from display_export import labels, manifest, phenocycler, probe_image, sources  # noqa: E402
+from display_export import cells, labels, manifest, phenocycler, probe_image, sources  # noqa: E402
 
 RELEASE_ID = "synthetic-release-a"
 DATASET_ID = "synthetic-display-1"
@@ -42,7 +43,9 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 #: Two ids that differ only by a leading zero, and a third. They are three donors.
 DONORS = ("112", "0112", "9001")
 DISEASE = {"112": "ND", "0112": "AAb+", "9001": "T1D"}
-CELLS = {"112": 40, "0112": 5, "9001": 60}
+CELLS = {"112": 40, "0112": 30, "9001": 60}
+MARKERS = ("INS", "CD3e", "M9")          # the third is one no donor has a measurement of
+REGION_NAMES = ("core", "peri", "multiple peri-islet bands", "outside")
 CLASSES = ("Alpha", "Exocrine", "T cells")
 REGIONS = ("core", "peri")
 POOLED = ("pseudotime", "pseudotime_rank", "burden", "cohort_density_rank", "composition_dpt",
@@ -69,8 +72,8 @@ def islet_frame() -> pd.DataFrame:
             rows.append({
                 "islet_id": f"uuid-{donor}-{i}", "islet_key": f"Islet_{i}", "donor": donor,
                 "disease": DISEASE[donor], "core_area_um2": 1000.0 + i, "peri_area_um2": 900.0,
-                "combined_area_um2": 1900.0 + i, "n_core": 10 + i, "n_peri": 8,
-                "n_core_endocrine": 6, "n_core_immune": min(immune, 2),
+                "combined_area_um2": 1900.0 + i, "n_core": 2 + i, "n_peri": 3,
+                "n_core_endocrine": 1, "n_core_immune": min(immune, 2),
                 "n_peri_immune": immune - min(immune, 2), "n_combined_immune": immune,
                 "core_immune_per_mm2": 10.0 * i, "peri_immune_per_mm2": 5.0 * i,
                 "combined_immune_per_mm2": 7.5 * i if assessed else np.nan,
@@ -103,11 +106,113 @@ def islet_counts(n: int) -> np.ndarray:
     return counts
 
 
+def cell_frame(donor: str) -> pd.DataFrame:
+    """One donor's cells, as its cell file holds them: the cores and peri-islet expansions of
+    its four islets (two cells lie in the expansions of two islets each), one endocrine
+    cluster, two single endocrine cells, the cells outside every islet, and one detection
+    the release does not mark eligible. The islet table's n_core and n_peri describe these."""
+    rows = []
+
+    def add(region, islet=None, memberships=0, distance=0.0, object_class=None, object_id=None,
+            eligible=True):
+        k = len(rows)
+        primary = ("Alpha", "Exocrine", "Immune")[0 if region == "core" and k % 3 else k % 3]
+        macrophage = primary == "Immune" and k % 2 == 0
+        rows.append({
+            "object_id": str(uuid.uuid5(uuid.NAMESPACE_OID, f"{donor}-cell-{k}")),
+            "x_um": 10.0 + 3.0 * k, "y_um": 500.0 - 2.5 * k,
+            "signed_dist_islet_um": distance, "islet_region": region, "islet_id": islet,
+            "islet_membership_count": memberships, "endocrine_object_class": object_class,
+            "endocrine_object_id": object_id, "primary": primary,
+            "detail": primary if primary != "Immune" else "Imm-macrophage" if macrophage else "T-CD4-helper",
+            "macrophage_profile": "Macrophage_Gal3+" if macrophage else None,
+            "qc_analysis_eligible": eligible, "donor": donor, "disease": DISEASE[donor],
+            "first_pass": "Exocrine"})
+
+    for i in range(4):
+        islet = f"uuid-{donor}-{i}"
+        for _ in range(2 + i):
+            add("core", islet, 1, -4.0 - i, "Islet", islet)
+        for _ in range(2):
+            add("peri", islet, 1, 6.0 + i)
+    for _ in range(2):
+        add("multiple peri-islet bands", None, 2, 12.0)
+    for _ in range(2):
+        add("outside", None, 0, 90.0, "EndocrineCluster", f"cluster-{donor}")
+    for j in range(2):
+        add("outside", None, 0, 150.0 + j, "EndocrineSingle", f"single-{donor}-{j}")
+    far = (25.0, 45.0, 70.0, 150.0, 300.0, 450.0)
+    while len(rows) < CELLS[donor]:
+        add("outside", None, 0, far[len(rows) % len(far)])
+    add("outside", None, 0, 33.0, eligible=False)      # never exported, never counted
+    frame = pd.DataFrame(rows).set_index("object_id")
+    for column in ("islet_region", "islet_id", "endocrine_object_class", "endocrine_object_id",
+                   "primary", "detail", "macrophage_profile", "donor", "disease", "first_pass"):
+        frame[column] = frame[column].astype("category")
+    return frame
+
+
+def cell_layer(n: int) -> np.ndarray:
+    """Scaled values, cell by marker. Every seventh cell has no INS value; no cell has an
+    M9 value."""
+    k, j = np.meshgrid(np.arange(n), np.arange(len(MARKERS)), indexing="ij")
+    layer = (((k * 37 + j * 11) % 100) / 100).astype("float32")
+    layer[::7, 0] = np.nan
+    layer[:, 2] = np.nan
+    return layer
+
+
+def class_means(donor: str) -> dict[str, tuple[int, int, float]]:
+    """class -> (measured cells, positive cells, mean) of INS over the donor's eligible
+    cells: what the release's own class-by-marker table records."""
+    frame, layer = cell_frame(donor), cell_layer(CELLS[donor] + 1)
+    out = {}
+    for label in ("Alpha", "Exocrine", "Immune"):
+        values = layer[(frame["primary"] == label).to_numpy() & frame["qc_analysis_eligible"].to_numpy(), 0]
+        values = values[np.isfinite(values)].astype("float64")
+        out[label] = (len(values), int((values >= 0.1).sum()), float(values.mean()))
+    return out
+
+
+def write_cell_files(folder: Path) -> None:
+    """The per-donor cell files, the display embedding, and the release's list of them."""
+    import anndata
+
+    (folder / "pancreas").mkdir()
+    var = pd.DataFrame({"available": [True, True, False]}, index=pd.Index(MARKERS, name="marker"))
+    sample = []
+    for donor in DONORS:
+        frame = cell_frame(donor)
+        layer = cell_layer(len(frame))
+        adata = anndata.AnnData(X=layer.copy(), obs=frame, var=var)
+        adata.layers["typing_scaled"] = layer
+        adata.obsm["spatial"] = frame[["x_um", "y_um"]].to_numpy("float32")
+        adata.uns["release_id"] = RELEASE_ID
+        adata.write_h5ad(folder / "pancreas" / f"{donor}.h5ad")
+        sample.append(frame.iloc[[0, 1, 2, len(frame) - 3]])
+    obs = pd.concat(sample)
+    for column in ("donor", "disease", "primary", "detail", "macrophage_profile"):
+        obs[column] = obs[column].astype(str).where(obs[column].notna(), None).astype("category")
+    position = np.arange(2 * len(obs), dtype="float32").reshape(-1, 2) / 4
+    position[3::4] = np.nan                       # one cell per donor has no position
+    obs["umap_status"] = pd.Categorical(np.where(np.isnan(position[:, 0]),
+                                                 "missing marker: excluded from UMAP", "complete profile"))
+    umap = anndata.AnnData(X=np.zeros((len(obs), len(MARKERS)), "float32"), obs=obs, var=var)
+    umap.obsm["X_umap"] = position
+    umap.uns["release_id"] = RELEASE_ID
+    umap.write_h5ad(folder / "pancreas_umap.h5ad")
+    files = [f"pancreas/{d}.h5ad" for d in DONORS] + ["pancreas_umap.h5ad"]
+    pd.DataFrame({"file": files, "cells": [CELLS[d] + 1 for d in DONORS] + [len(obs)],
+                  "sha256": [sha(folder / f) for f in files]}
+                 ).to_csv(folder / "islet_inflammation_cell_files.csv", index=False)
+
+
 def make_release(folder: Path, *, records: dict | None = None) -> str:
     """Write the synthetic release and return the sha256 of its descriptor."""
     import anndata
 
     folder.mkdir(parents=True)
+    write_cell_files(folder)
     pd.DataFrame({
         "donor": list(DONORS), "disease": [DISEASE[d] for d in DONORS],
         "cells": [CELLS[d] for d in DONORS], "markers": [68, 68, 68],
@@ -132,9 +237,12 @@ def make_release(folder: Path, *, records: dict | None = None) -> str:
                         "availability": "EMPTY_rule_unavailable" if unasked else "measured",
                         "reason": "the rule names a marker this donor did not acquire" if unasked else "",
                         "tissue": tissue, "donor": donor, "disease": DISEASE[donor]})
+                    measured, positive, mean = (class_means(donor)[label] if level == "primary"
+                                                else (4, 1, 0.5))
                     markers.append({
-                        "level": level, "label": label, "marker": "INS", "n_measured": 4,
-                        "n_positive": 1, "mean_scaled": 0.5, "positive_fraction": 0.25,
+                        "level": level, "label": label, "marker": "INS", "n_measured": measured,
+                        "n_positive": positive, "mean_scaled": mean,
+                        "positive_fraction": positive / measured,
                         "tissue": tissue, "donor": donor, "disease": DISEASE[donor]})
     pd.DataFrame(counts).to_parquet(folder / "donor_counts.parquet", index=False)
     pd.DataFrame(markers).to_parquet(folder / "donor_markers.parquet", index=False)
@@ -177,16 +285,33 @@ def make_release(folder: Path, *, records: dict | None = None) -> str:
     own.update(records or {})
     (folder / "islet_inflammation_method.json").write_text(
         json.dumps({"zero_immune_islets": own.pop("zero_immune_islets")}))
+    listing = "islet_inflammation_cell_files.csv"
     (folder / "typing_release.json").write_text(
-        json.dumps({"release_id": RELEASE_ID, "method": "synthetic", **own}, indent=2))
+        json.dumps({"release_id": RELEASE_ID, "method": "synthetic", **own,
+                    "islet_inflammation_order": {
+                        "cell_file_manifest": listing,
+                        "cell_file_manifest_sha256": sha(folder / listing)}}, indent=2))
     return sha(folder / "typing_release.json")
 
 
+#: Every label the synthetic release carries -> the label sets it is declared for.
+PC_LABELS = {
+    "Alpha": ["pc_primary", "pc_detail", "pc_islet_class"],
+    "Exocrine": ["pc_primary", "pc_detail", "pc_islet_class"],
+    "Immune": ["pc_primary"], "T cells": ["pc_islet_class"],
+    "Imm-T-cell": ["pc_immune_class"], "Imm-asked-not-acquired": ["pc_immune_class"],
+    "T-CD4-helper": ["pc_detail"], "Imm-macrophage": ["pc_detail"],
+    "Macrophage_Gal3+": ["pc_macrophage_profile"],
+    "core": ["pc_islet_region"], "peri": ["pc_islet_region"],
+    "multiple peri-islet bands": ["pc_islet_region"], "outside": ["pc_islet_region"],
+    "Islet": ["pc_object_class"], "EndocrineCluster": ["pc_object_class"],
+    "EndocrineSingle": ["pc_object_class"],
+    "complete profile": ["pc_umap_status"],
+    "missing marker: excluded from UMAP": ["pc_umap_status"]}
+
+
 def write_domain(path: Path, *, drop: str | None = None) -> Path:
-    declared = {
-        "Alpha": ["pc_primary", "pc_islet_class"], "Exocrine": ["pc_primary", "pc_islet_class"],
-        "Immune": ["pc_primary"], "T cells": ["pc_islet_class"],
-        "Imm-T-cell": ["pc_immune_class"], "Imm-asked-not-acquired": ["pc_immune_class"]}
+    declared = PC_LABELS
     lines = ["labels:"]
     for name, sets in declared.items():
         if name == drop:
@@ -245,11 +370,16 @@ def test_an_export_holds_the_contracts_layout_and_verifies(release, domain, tmp_
     out = target(tmp_path)
     assert run_export(release, domain, out) == 0
     files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file())
-    assert files == [
+    per_donor = [name for name in files if name.startswith("tables/pc_cells/")]
+    assert len(per_donor) == len(DONORS)
+    assert [name for name in files if name not in per_donor] == [
         "about/phenocycler.json", "images/range-probe.ome.tiff", "manifest.json",
+        "tables/pc_cell_umap.parquet",
         "tables/pc_donor_composition.parquet", "tables/pc_donor_markers.parquet",
-        "tables/pc_donors.parquet", "tables/pc_islet_composition.parquet",
-        "tables/pc_islets.parquet", "tables/pc_trajectory_edges.parquet",
+        "tables/pc_donors.parquet", "tables/pc_endocrine_objects.parquet",
+        "tables/pc_islet_composition.parquet", "tables/pc_islet_markers.parquet",
+        "tables/pc_islets.parquet", "tables/pc_neighborhood_counts.parquet",
+        "tables/pc_trajectory_edges.parquet",
         "tables/pc_trajectory_nodes.parquet", "tables/pc_trajectory_points.parquet"]
     assert sha(out / "about/phenocycler.json") == release[1]
     document = json.loads((out / "manifest.json").read_text())
@@ -267,17 +397,23 @@ def test_an_export_holds_the_contracts_layout_and_verifies(release, domain, tmp_
                            "descriptor_sha256", "counts", "layers"]
     assert entry["release_id"] == RELEASE_ID and entry["status"] == "provisional"
     assert entry["status_note"] == "synthetic: nobody has accepted it"
-    assert entry["counts"] == {"donors": 3, "cells": 105, "islets": 12, "fitted_islets": 6,
+    assert entry["counts"] == {"donors": 3, "cells": 130, "islets": 12, "fitted_islets": 6,
                                "zero_immune_islets": 3}
     for name, item in display["tables"].items():
         assert list(item) == ["path", "sha256", "rows", "release", "unit", "columns", "source",
-                              "source_sha256"]
+                              "source_sha256"] + (
+            ["partition_of", "partition", "bytes"] if item["path"] in per_donor else [])
         assert sha(out / item["path"]) == item["sha256"]
         assert sha(release[0] / item["source"]) == item["source_sha256"]
     assert display["label_sets"] == {
+        "pc_detail": ["Alpha", "Exocrine", "Imm-macrophage", "T-CD4-helper"],
         "pc_immune_class": ["Imm-T-cell", "Imm-asked-not-acquired"],
         "pc_islet_class": ["Alpha", "Exocrine", "T cells"],
-        "pc_primary": ["Alpha", "Exocrine", "Immune"]}
+        "pc_islet_region": ["core", "multiple peri-islet bands", "outside", "peri"],
+        "pc_macrophage_profile": ["Macrophage_Gal3+"],
+        "pc_object_class": ["EndocrineCluster", "EndocrineSingle", "Islet"],
+        "pc_primary": ["Alpha", "Exocrine", "Immune"],
+        "pc_umap_status": ["complete profile", "missing marker: excluded from UMAP"]}
     capsys.readouterr()
     assert run_verify(release, out, "--domain", str(domain)) == 0
     printed = capsys.readouterr().out
@@ -384,7 +520,7 @@ def test_peri_counts_are_left_as_memberships(release, domain, tmp_path):
     assert long["islet_id"].tolist() == [f"uuid-{d}-{i}" for d in DONORS for i in range(4)
                                          for _ in range(6)]
     second = long[(long["donor"] == "0112") & (long["region"] == "peri")]
-    assert second["cells"].sum() == 24 > CELLS["0112"]   # memberships exceed the donor's cells
+    assert second["cells"].sum() == 24                   # each islet's own count, never merged
 
 
 def test_donor_ids_differing_by_a_leading_zero_stay_two_donors(release, domain, tmp_path):
@@ -394,7 +530,7 @@ def test_donor_ids_differing_by_a_leading_zero_stay_two_donors(release, domain, 
         assert pa.types.is_string(table.schema.field("donor").type), name
         assert set(table["donor"].to_pylist()) == set(DONORS), name
     donors = tables_of(out)["pc_donors"].to_pandas().set_index("donor")
-    assert donors.loc["112", "cells"] == 40 and donors.loc["0112", "cells"] == 5
+    assert donors.loc["112", "cells"] == 40 and donors.loc["0112", "cells"] == 30
 
 
 # ---------------------------------------------------------------------------------------------
@@ -486,7 +622,9 @@ def test_an_excluded_donor_is_removed_and_the_removal_is_named(release, domain, 
     built = phenocycler.build(sources.PinnedSource(sources.parse_source(source_argument(release))))
     assert built.removed == ["9001"] and set(asked) == {"phenocycler"}
     for name, item in built.tables.items():
-        assert set(item.table["donor"].to_pylist()) == {"112", "0112"}, name
+        if item.partition_of is None:
+            assert set(item.table["donor"].to_pylist()) == {"112", "0112"}, name
+    assert {item.partition for item in built.tables.values() if item.partition_of} == {"112", "0112"}
     assert built.tables["pc_islets"].table.num_rows == 8
     # the release's records still count the removed donor, so the export says so and stops
     out = target(tmp_path)
@@ -608,7 +746,7 @@ def test_verify_catches_a_rewritten_manifest_count(release, domain, tmp_path, ca
     document["display"]["releases"]["phenocycler"]["counts"]["cells"] += 1
     path.write_bytes(manifest.dumps(document))
     assert run_verify(release, out) == 1
-    assert "cells: release record 105, exported tables 105, manifest 106" in capsys.readouterr().err
+    assert "cells: release record 130, exported tables 130, manifest 131" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------------------------------------

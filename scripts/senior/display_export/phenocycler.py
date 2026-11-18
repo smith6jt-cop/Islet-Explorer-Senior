@@ -4,6 +4,9 @@ Rows are copied. The only things derived here are a column selection, a row filt
 the removal of a centrally excluded donor, the long reshaping of the islet matrix, and totals
 computed for checking against the release's own records. Column names below are the contract's
 (``docs/DISPLAY_DATASET.md``); no label, donor or release is named.
+
+The per-cell tables -- one file per donor, and the tables counted from the cells -- are read
+by ``cells.py`` and held here to the release's own summaries.
 """
 from __future__ import annotations
 
@@ -15,6 +18,7 @@ import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 import pyarrow.parquet as pq
 
+from . import cells as cell_tables
 from .built import Built, BuiltTable, plain as _plain
 from .sources import ExportError, PinnedSource, excluded_on_platform
 
@@ -86,6 +90,8 @@ UNITS = {
     "trajectory_nodes": "donor x graph cluster",
     "trajectory_edges": "donor x edge",
 }
+#: The per-cell table, written as one file per donor.
+CELLS = "cells"
 
 
 def never_exported(columns) -> list[str]:
@@ -245,8 +251,25 @@ def build(source: PinnedSource, extras=None,
         _name("trajectory_nodes"): BuiltTable(nodes, UNITS["trajectory_nodes"], TRAJECTORY_NODES),
         _name("trajectory_edges"): BuiltTable(edges, UNITS["trajectory_edges"], TRAJECTORY_EDGES),
     }
-    plain = {name: built.table for name, built in tables.items()}
-    return Built(descriptor, records, tables, label_sets(plain), removed)
+    # The cells themselves, one donor at a time, held to the summaries read above.
+    kept = donors.to_pydict()
+    class_means: dict[str, list] = {}
+    primary = markers.filter(pc.equal(markers["level"], cell_tables.PRIMARY)).to_pydict()
+    for row in zip(primary["donor"], primary["label"], primary["marker"], primary["n_measured"],
+                   primary["mean_scaled"]):
+        class_means.setdefault(row[0], []).append(row[1:])
+    islet_rows: dict[str, list] = {donor: [] for donor in kept["donor"]}
+    listed = islets.to_pydict()
+    for row in zip(listed["donor"], listed["islet_id"], listed["n_core"], listed["n_peri"]):
+        islet_rows[row[0]].append(row[1:])
+    per_cell = cell_tables.build(
+        source, descriptor, PREFIX, MANIFEST_CSV,
+        dict(zip(kept["donor"], zip(kept["disease"], kept["cells"]))), removed,
+        class_means=class_means, islets=islet_rows)
+    tables.update(per_cell.tables)
+    plain = {name: built.table for name, built in tables.items() if built.table is not None}
+    return Built(descriptor, records, tables, label_sets(plain), removed,
+                 problems=per_cell.problems)
 
 
 def label_sets(tables: dict[str, pa.Table]) -> dict[str, list[str]]:
@@ -258,6 +281,22 @@ def label_sets(tables: dict[str, pa.Table]) -> dict[str, list[str]]:
         for level, label in set(zip(table["level"].to_pylist(), table["label"].to_pylist())):
             found.setdefault(_name(level), set()).add(label)
     found[_name("islet_class")] = set(tables[_name("islet_composition")]["phenotype"].to_pylist())
+    # The labels the cells carry: the counted tables hold every one of them.
+    for short, column, label_set in (
+            ("neighborhood_counts", cell_tables.PRIMARY, "primary"),
+            ("neighborhood_counts", cell_tables.DETAIL, "detail"),
+            ("neighborhood_counts", cell_tables.PROFILE, "macrophage_profile"),
+            ("neighborhood_counts", cell_tables.REGION, "islet_region"),
+            ("endocrine_objects", cell_tables.PRIMARY, "primary"),
+            ("endocrine_objects", "object_class", "object_class"),
+            ("cell_umap", cell_tables.PRIMARY, "primary"),
+            ("cell_umap", cell_tables.DETAIL, "detail"),
+            ("cell_umap", cell_tables.PROFILE, "macrophage_profile"),
+            ("cell_umap", cell_tables.EMBEDDING_STATUS, "umap_status")):
+        if _name(short) in tables:
+            values = set(tables[_name(short)][column].to_pylist()) - {None}
+            if values:
+                found.setdefault(_name(label_set), set()).update(values)
     return {name: sorted(labels) for name, labels in sorted(found.items())}
 
 
@@ -310,7 +349,54 @@ def consistency(tables: dict[str, pa.Table]) -> list[str]:
         problems.append(
             f"{_name('islet_composition')}: {composition.num_rows} rows for {islets.num_rows} "
             f"islets x {columns} region-class columns")
+    problems += _cell_consistency(tables)
     return problems
+
+
+def _sum_by(table: pa.Table, keys: list[str], value: str) -> dict:
+    grouped = table.group_by(keys).aggregate([(value, "sum")]).to_pydict()
+    names = [grouped[key] for key in keys]
+    return dict(zip(zip(*names) if len(keys) > 1 else names[0], grouped[f"{value}_sum"]))
+
+
+def _cell_consistency(tables: dict[str, pa.Table]) -> list[str]:
+    """The tables counted from the cells, against the roster and the islet table."""
+    problems: list[str] = []
+    neighborhood = tables.get(_name("neighborhood_counts"))
+    if neighborhood is None:
+        return problems
+    donors, islets = tables[_name("donors")], tables[_name("islets")]
+    roster = dict(zip(donors["donor"].to_pylist(), donors["cells"].to_pylist()))
+    counted = _sum_by(neighborhood, ["donor"], "cells")
+    if counted != roster:
+        problems.append(f"{_name('neighborhood_counts')}: its cells per donor are not the roster's")
+    in_core = _sum_by(neighborhood.filter(pc.equal(neighborhood[cell_tables.REGION], cell_tables.CORE)),
+                      ["donor"], "cells")
+    listed = _sum_by(islets, ["donor"], "n_core")
+    if {d: n for d, n in listed.items() if n} != in_core:
+        problems.append(f"{_name('neighborhood_counts')}: its core cells per donor are not the "
+                        "islet table's")
+    objects = tables[_name("endocrine_objects")]
+    whole = dict(zip(zip(objects["donor"].to_pylist(), objects["object_class"].to_pylist()),
+                     objects["object_cells"].to_pylist()))
+    if _sum_by(objects, ["donor", "object_class"], "cells") != whole:
+        problems.append(f"{_name('endocrine_objects')}: an object class's cells by class do not "
+                        "add up to its cells")
+    means = tables[_name("islet_markers")]
+    strangers = set(means["islet_id"].to_pylist()) - set(islets["islet_id"].to_pylist())
+    if strangers:
+        problems.append(f"{_name('islet_markers')}: {len(strangers)} islet(s) not in the islet table")
+    if pc.sum(pc.greater(means["n_measured"], means["cells"])).as_py():
+        problems.append(f"{_name('islet_markers')}: more measured cells than cells")
+    return problems
+
+
+def partition_problems(tables: dict[str, pa.Table], partitions: dict[str, dict]) -> list[str]:
+    """The per-donor files of the per-cell table against the roster. ``partitions`` is
+    partitioned table -> donor -> rows."""
+    donors = tables[_name("donors")]
+    roster = dict(zip(donors["donor"].to_pylist(), donors["cells"].to_pylist()))
+    return cell_tables.partition_problems(PREFIX, roster, partitions)
 
 
 def excluded_present(tables: dict[str, pa.Table],

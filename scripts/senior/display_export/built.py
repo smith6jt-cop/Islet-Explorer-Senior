@@ -2,15 +2,29 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Callable
 
 import pyarrow as pa
 
 
 @dataclass
 class BuiltTable:
-    table: pa.Table
+    """One table of the dataset. A partition -- one donor's file of a per-cell table -- is
+    not held in memory: it names the table it is a part of and the donor, knows its rows and
+    columns, and is read again by ``load`` when it is written."""
+
+    table: pa.Table | None
     unit: str
     source: str
+    rows: int | None = None
+    columns: list[str] | None = None
+    partition_of: str | None = None
+    partition: str | None = None
+    load: Callable[[], pa.Table] | None = None
+
+    def __post_init__(self) -> None:
+        if self.table is not None:
+            self.rows, self.columns = self.table.num_rows, self.table.column_names
 
 
 @dataclass
@@ -30,6 +44,9 @@ class Built:
     notes: list[str] = field(default_factory=list)
     #: Everything read from outside the release folder, hashed again when the export ends.
     watched: list = field(default_factory=list)
+    #: Disagreements found while the release was read (a per-cell file against the
+    #: release's own summaries). Any of them stops an export.
+    problems: list[str] = field(default_factory=list)
 
 
 def plain(table: pa.Table) -> pa.Table:
