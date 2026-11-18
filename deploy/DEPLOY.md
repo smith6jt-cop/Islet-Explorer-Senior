@@ -22,6 +22,12 @@ browser sessions that each opened every tab, the app's R process peaked at 0.52 
 resident and every process in the container together held 0.73 GiB. The workstation cannot
 enforce the cap; the trial under the real 4 GiB cap is still a VM step. Nothing has been
 transferred.
+The images of three donors (18.2 GB of tiles: 6.44, 5.21 and 6.55 GB) and the per-cell
+tables together, dataset `senior-display-20261118-f9ef63fc`, passed the workstation
+rehearsal at `f9ef63f`: packaging and sealing took 77 s, and both browser checks passed
+through the stand-in (`check-viewer.mjs` on each of the three images, `check-senior.mjs`
+on every tab with the sign-in). The VM's data disk had 27 GB free at the inspection of
+2026-11-16; measure it again before any transfer.
 
 ## Words
 
@@ -98,6 +104,10 @@ $SCRATCH/source/deploy/verify-deployment.sh --url http://127.0.0.1:3845/islet-ex
 #    goes through the stand-in, as a browser on the site would:
 node $P/browser/check-viewer.mjs --url http://127.0.0.1:8845/islet-explorer/ \
     --password-file $SCRATCH/standin/password --manifest $DATA/manifest.json --out $SCRATCH/viewer-check
+#    every tab as a signed-in visitor: 401 without the sign-in, no data file by address,
+#    every card drawn or carrying a named note, release labels equal to the manifest:
+node $P/browser/check-senior.mjs --url http://127.0.0.1:8845/islet-explorer/ --expect-sign-in \
+    --password-file $SCRATCH/standin/password --manifest $DATA/manifest.json --out $SCRATCH/senior-check
 $P/rehearsal/run-standin.sh stop --scratch $SCRATCH/standin
 $P/rehearsal/stop-local.sh
 ```
@@ -165,8 +175,10 @@ the inspection confirms them first.
      --instance islet-senior-dev --port 3839 --memory 4g --publish-address 10.13.41.21
    ```
 9. **Check.** `$T/verify-deployment.sh --url http://10.13.41.21:3839/islet-explorer/ --container islet-senior-dev --publish-address 10.13.41.21 --range-path local_images/range-probe.ome.tiff`;
-   the public address with and without sign-in; `vm-inspect.sh` again: production's unit
-   hash, state, links and container unchanged.
+   the public address with and without sign-in
+   (`node $P/browser/check-senior.mjs --url https://devislet-explorer.rc.ufl.edu/islet-explorer/ --expect-sign-in --password-file <the maintainer's sign-in file> --user <its user> --manifest <data>/manifest.json --out <folder>`,
+   and `check-viewer.mjs` the same way where the dataset holds images); `vm-inspect.sh` again:
+   production's unit hash, state, links and container unchanged.
 10. **Hand back and take again once, timed.** `time SENIOR_DEV_SLOT_GO=1 $P/dev-slot.sh give`,
     check CODEX's dev, then `dev-slot.sh take` again (no command after it: Senior's unit
     now exists).
