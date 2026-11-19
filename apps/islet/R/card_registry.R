@@ -33,7 +33,8 @@ IE_TABS <- list(
 )
 
 # id        -> card_<id>_ui(ns, card) and card_<id>_server(input, output, session, card, ctx)
-# release   -> the manifest release the card names on its chip, CSV and figure
+# release   -> the manifest release the card names on its chip, CSV and figure. A card that
+#              reads an evaluation names the evaluation's own entry, never a release.
 # requires  -> the dataset tables the card reads
 # unit      -> what one plotted mark is
 IE_CARDS <- list(
@@ -84,6 +85,10 @@ IE_CARDS <- list(
   list(id = "pc_endocrine_objects", tab = "Spatial", title = "Endocrine objects per donor",
        release = "phenocycler", requires = c("pc_donors", "pc_cells", "pc_endocrine_objects"),
        unit = "donor"),
+  # An evaluation outside the typing releases: unsupervised spatial clusters, per scan.
+  list(id = "pc_spatial_clusters", tab = "Spatial", title = "Spatial clusters summary",
+       release = "phenocycler_clusters", requires = "pc_spatial_clusters",
+       unit = "scan × cluster group, at one setting"),
   list(id = "pc_cell_distribution", tab = "Neighborhoods", title = "Cell distribution around islets",
        release = "phenocycler", requires = c("pc_donors", "pc_cells", "pc_neighborhood_counts"),
        unit = "donor × distance from the nearest islet"),
@@ -98,7 +103,12 @@ IE_CARDS <- list(
        unit = "section"),
   list(id = "xe_call_states", tab = "Xenium", title = "Call states",
        release = "xenium", requires = c("xe_sections", "xe_section_states"),
-       unit = "section")
+       unit = "section"),
+  # An evaluation outside the typing releases: unsupervised spatial clusters, per region.
+  # It reads no cell typing.
+  list(id = "xe_spatial_clusters", tab = "Xenium", title = "Spatial clusters summary",
+       release = "xenium_clusters", requires = "xe_spatial_clusters",
+       unit = "region, at one setting")
 )
 
 .ie_registry_check <- function() {

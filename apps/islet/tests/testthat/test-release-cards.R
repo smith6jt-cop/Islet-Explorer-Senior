@@ -16,9 +16,14 @@ test_that("the registry is consistent and every card has its two functions", {
 
 test_that("a tab appears only when the dataset holds its tables", {
   groups <- evalq(ie_rail_groups(), app)
-  expect_identical(vapply(groups, `[[`, "", "label"), c("PhenoCycler", "Images"))
+  expect_identical(vapply(groups, `[[`, "", "label"), c("PhenoCycler", "Xenium", "Images"))
   expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"),
-                   c("Cohort", "Plot", "Trajectory", "Spatial", "Neighborhoods", "Viewer"))
+                   c("Cohort", "Plot", "Trajectory", "Spatial", "Neighborhoods", "Xenium", "Viewer"))
+  # The Xenium tab is there for the one card whose table the dataset holds: the Xenium
+  # release has no table, so none of its cards is.
+  expect_identical(vapply(evalq(ie_cards_available("Xenium"), app), `[[`, "", "id"), "xe_spatial_clusters")
+  ie_release_boot(.fixture_dataset(tables = c("pc_donors", "pc_islets")), config_dir = .app_config_dir)
+  expect_identical(vapply(evalq(ie_rail_groups(), app), `[[`, "", "label"), c("PhenoCycler", "Images"))
   ie_release_boot(.fixture_dataset(tables = "pc_donors"), config_dir = .app_config_dir)
   expect_identical(vapply(evalq(ie_tabs_available(), app), `[[`, "", "key"), "Viewer")
   expect_length(evalq(ie_cards_available(), app), 0L)
@@ -169,8 +174,10 @@ test_that("every CSV header and every card frame names the release and its statu
   expect_true(any(grepl("fixture-dataset", header, fixed = TRUE)))
   for (card in evalq(ie_cards_available(), app)) {
     html <- as.character(get(paste0("card_", card$id, "_ui"), envir = app)(shiny::NS("t"), card))
-    expect_match(html, "fixture-release-1", fixed = TRUE)
-    expect_match(html, "Provisional", fixed = TRUE)
+    # its own release (or evaluation) and that one's status, whichever it reads
+    info <- ie_release_info(card$release)
+    expect_match(html, info$release_id, fixed = TRUE)
+    expect_match(html, domain_release_status(info$status)$display, fixed = TRUE)
     expect_match(html, paste0('data-card-id="', card$id, '"'), fixed = TRUE)
   }
   expect_match(as.character(app$ie_release_line("phenocycler")), "A fixture.", fixed = TRUE)

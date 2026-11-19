@@ -145,11 +145,39 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
                umap_x = c(seq(-3, 3, length.out = 11), NA), umap_y = c(sin(seq_len(11)), NA),
                stringsAsFactors = FALSE)
   }))
+  # Two evaluations: clusterings kept outside the releases. A scan's cluster groups and a
+  # region are each clustered at three settings. Donor A1 has two lymph node annotation
+  # groups on one scan and donor B2 two pancreas regions; ids and counts are made up.
+  groups <- data.frame(
+    unit_id = c("scan-1", "scan-1", "scan-1", "scan-2", "scan-3", "scan-4"),
+    donor = c("A1", "A1", "A1", "B2", "C3", "A1"), disease = c("ND", "ND", "ND", "Aab+", "T1D", "ND"),
+    group = c("pancreas_context", "pln__n-1", "pln__n-2", "pancreas_context", "dedicated_pln", "dedicated_pln"),
+    compartment = c("pancreas_context", "pln", "pln", "pancreas_context", "dedicated_pln", "dedicated_pln"),
+    marker_count = c(9L, 7L, 7L, 9L, 8L, 8L), cells = c(400L, 120L, 80L, 900L, 300L, 250L),
+    stringsAsFactors = FALSE)
+  spatial_clusters <- do.call(rbind, lapply(c(0, 0.2, 0.8), function(setting) {
+    transform(groups, lambda_value = setting, n_clusters = as.integer(4 + seq_len(nrow(groups)) + 10 * (setting == 0)),
+              pca_components = 5L, pca_variance_explained = 0.6 + setting / 4,
+              spatial_same_cluster_fraction = 0.1 + setting / 2 + seq_len(nrow(groups)) / 100)
+  }))
+  regions <- data.frame(
+    unit_id = sprintf("region-%d", 1:5),
+    acquisition_id = c("xenium:S1:Panc", "xenium:S1:pLN", "xenium:S2:Panc", "xenium:S2:Region_2", "xenium:S3:pLN"),
+    donor = c("A1", "A1", "B2", "B2", "C3"), disease = c("ND", "ND", "Aab+", "Aab+", "T1D"),
+    tissue = c("pancreas", "pancreatic_lymph_node", "pancreas", "pancreas", "pancreatic_lymph_node"),
+    genes_used = 50L, native_cells = c(500L, 300L, 800L, 200L, 400L), cells = c(480L, 290L, 760L, 190L, 350L),
+    stringsAsFactors = FALSE)
+  region_clusters <- do.call(rbind, lapply(c(0, 0.2, 0.8), function(setting) {
+    transform(regions, lambda_value = setting, n_clusters = as.integer(6 + seq_len(nrow(regions)) + 40 * (setting == 0)),
+              pca_components = 5L, pca_variance_explained = 0.05 + setting / 10)
+  }))
+  evaluation_tables <- c(pc_spatial_clusters = "phenocycler_clusters", xe_spatial_clusters = "xenium_clusters")
   frames <- list(pc_donors = donors, pc_donor_markers = donor_markers, pc_donor_composition = composition, pc_islets = islets,
                  pc_islet_composition = islet_composition, pc_trajectory_points = points,
                  pc_trajectory_nodes = nodes, pc_trajectory_edges = edges, pc_cell_umap = umap,
                  pc_neighborhood_counts = neighborhood, pc_endocrine_objects = objects,
-                 pc_islet_markers = islet_markers)
+                 pc_islet_markers = islet_markers, pc_spatial_clusters = spatial_clusters,
+                 xe_spatial_clusters = region_clusters)
   for (donor in donors$donor) frames[[paste0("pc_cells.", donor)]] <- cells[cells$donor == donor, ]
   if (!is.null(tables)) frames <- frames[grepl(paste0("^(", paste(tables, collapse = "|"), ")([.]|$)"), names(frames))]
   entries <- list()
@@ -164,7 +192,8 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
     DBI::dbExecute(con, sprintf("COPY (%s) TO '%s' (FORMAT PARQUET)", keyed, path))
     entries[[name]] <- list(path = relative,
                             sha256 = unname(tools::sha256sum(path)), rows = nrow(frames[[name]]),
-                            release = "phenocycler", unit = "row", columns = names(frames[[name]]))
+                            release = if (name %in% names(evaluation_tables)) evaluation_tables[[name]] else "phenocycler",
+                            unit = "row", columns = names(frames[[name]]))
     if (part) entries[[name]] <- c(entries[[name]], list(partition_of = "pc_cells",
                                                          partition = sub("^pc_cells[.]", "", name)))
   }
@@ -184,7 +213,20 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
           release_id = "fixture-rna-1", modality = "Xenium", status = "provisional",
           status_note = "A fixture.", descriptor = "about/phenocycler.json",
           descriptor_sha256 = strrep("b", 64), counts = list(donors = 3L),
-          layers = list(list(name = "tissue_masks", note = "A made-up layer.")))),
+          layers = list(list(name = "tissue_masks", note = "A made-up layer."))),
+        # Two evaluations: entries of their own, exploratory, each note a passage of its text.
+        phenocycler_clusters = list(
+          kind = "evaluation", release_id = "fixture-scan-clusters-1", modality = "PhenoCycler",
+          status = "exploratory", status_note = "These are made-up clusterings, not cell types.",
+          descriptor = "about/phenocycler.json", descriptor_sha256 = strrep("c", 64),
+          counts = list(donors = 3L, scans = 4L), layers = list(),
+          quoted_from = list(file = "README.md", sha256 = strrep("e", 64))),
+        xenium_clusters = list(
+          kind = "evaluation", release_id = "fixture-region-clusters-1", modality = "Xenium",
+          status = "exploratory", status_note = "Numbering restarts within each made-up region.",
+          descriptor = "about/phenocycler.json", descriptor_sha256 = strrep("d", 64),
+          counts = list(donors = 3L, regions = 5L), layers = list(),
+          quoted_from = list(file = "README.md", sha256 = strrep("f", 64)))),
       tables = entries,
       label_sets = list(pc_primary = list("Alpha", "Beta", "Exocrine", "Immune"),
                         pc_immune_class = list("Imm-T-cell", "Imm-B-cell", "Imm-plasma-cell"),
@@ -193,6 +235,8 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
                         pc_islet_region = list("core", "peri", "multiple peri-islet bands", "outside"),
                         pc_object_class = list("Islet", "EndocrineCluster", "EndocrineSingle"),
                         pc_umap_status = list("complete profile", "missing marker: excluded from UMAP"),
+                        pc_cluster_compartment = list("pancreas_context", "pln", "dedicated_pln"),
+                        xe_cluster_tissue = list("pancreas", "pancreatic_lymph_node"),
                         pc_islet_class = as.list(classes))))
   manifest <- mutate(manifest)
   jsonlite::write_json(manifest, file.path(data_root, "manifest.json"), auto_unbox = TRUE, pretty = TRUE)

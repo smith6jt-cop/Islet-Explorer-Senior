@@ -43,6 +43,16 @@ Every view names its release and its status (`R/ui_release.R`): `ie_release_line
 the chip in `ie_card()`, `ie_release_csv_header()` in every CSV, `ie_release_stamp()` on every
 figure, and "About this data" from the release's own descriptor.
 
+An **evaluation** -- an analysis kept outside the typing releases and computed on its own
+inputs (the spatial-cluster summaries) -- is an entry of its own in the manifest
+(`kind: evaluation`, status `exploratory`, and only an evaluation has that status;
+`docs/DISPLAY_DATASET.md`, "Evaluations"). A card that reads one names that entry as its
+`release`, never a release of the same modality, and the same five mechanisms then name the
+evaluation. Its status note is a passage of the evaluation's own text: print it as a quote
+(`tags$q(ie_release_info(card$release)$status_note)`), and do not describe an evaluation's
+status in the card's own words. Its clusters are numbered labels local to one clustering:
+never name one, never call one a cell type, pool nothing across donors.
+
 ## The Viewer tab
 
 `R/mod_viewer.R`. The manifest's `display.viewer` lists the donors with an image, each with a
