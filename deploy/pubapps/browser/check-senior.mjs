@@ -14,6 +14,9 @@
 //      status, that the manifest holds;
 //   4. over the whole visit: no request to any host but the site's, no failed or non-2xx
 //      request, no console error, no page error, no content-policy violation.
+// For the pinned November 18 handoff the rail and chips must match the reviewed roster.
+// The Neighborhoods check switches donors, draws the regulatory T-cell line in count
+// units and compares it with the downloaded CSV, including all seventeen measured zeros.
 // One screenshot per tab and `senior-check.json` go to --out. Exit 0 only if nothing failed.
 // The Viewer tab's own checks (tiles, channels) are check-viewer.mjs.
 //
@@ -22,6 +25,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openBrowser, readCredentials, sleep } from './devtools.mjs';
+import { datasetId, roster, checkRoster, checkTab, checkDistanceDownload } from './check-handoff.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf(name); return i === -1 ? fallback : args[i + 1]; };
@@ -40,6 +44,7 @@ if (flag('--expect-sign-in') && !credentials) { console.error('--expect-sign-in 
 const display = JSON.parse(readFileSync(manifestPath, 'utf8')).display;
 // What a chip or a release line must name: a release id of the manifest.
 const releases = Object.values(display.releases).map(release => ({ id: release.release_id, status: release.status }));
+const handoff = display.dataset_id === datasetId;
 const tableFiles = Object.values(display.tables || {}).map(table => table.file || table.path).filter(Boolean);
 mkdirSync(out, { recursive: true });
 
@@ -96,7 +101,8 @@ const INSPECT = `(function() {
       (img.getAttribute('href') || img.getAttribute('xlink:href') || '').startsWith('data:image/png')).length;
     return {id: card.dataset.cardId || '', widgets: plotly.length, asImage: asImage, images: images,
             drawn: drawn.length + plots.length + (viewer === 'shown' ? 1 : 0),
-            notes: notes.length, errors: errors, busy: busy, chip: chip ? chip.textContent.trim() : ''};
+            notes: notes.length, errors: errors, busy: busy, chip: chip ? chip.textContent.trim() : '',
+            chipClasses: chip ? Array.from(chip.classList) : []};
   });
   const lines = Array.from(pane.querySelectorAll('.ie-release-line-item')).map(item => ({
     id: (item.querySelector('.ie-release-id') || {}).textContent || '',
@@ -119,6 +125,10 @@ try {
     report.steps.groups = await tab.evaluate(`Array.from(document.querySelectorAll('.ie-rail-heading')).map(el => el.textContent.trim())`);
     report.steps.tabs = {};
     if (!tabs.length) problems.push('the rail lists no tab');
+    if (handoff) {
+      try { checkRoster(tabs, Object.keys(roster), 'Tab roster'); }
+      catch (error) { problems.push(error.message); }
+    }
     for (const name of tabs) {
       await tab.evaluate(`(function(){const r=Array.from(document.querySelectorAll('.ie-rail input[type=radio]')).find(el => el.value === ${JSON.stringify(name)}); r.click(); return true;})()`);
       const deadline = Date.now() + cardSeconds * 1000; let pane = null;
@@ -132,6 +142,10 @@ try {
       report.steps.tabs[name] = { cards: pane ? pane.cards : [], release_lines: pane ? pane.lines : [], screenshot: file };
       if (!pane || !pane.visible || pane.value !== name) { problems.push(`${name}: the tab did not open`); continue; }
       if (!pane.cards.length) problems.push(`${name}: no card`);
+      if (handoff) {
+        try { checkTab(name, pane, display.releases); }
+        catch (error) { problems.push(error.message); }
+      }
       for (const card of pane.cards) {
         const where = `${name}/${card.id}`;
         if (card.errors.length) problems.push(`${where}: ${card.errors[0]}`);
@@ -144,6 +158,10 @@ try {
         const release = releases.find(item => item.id === line.id.trim());
         if (!release) problems.push(`${name}: the release line names ${line.id.trim() || 'nothing'}, which the manifest does not hold`);
         else if (!line.status.includes(`ie-release-status-${release.status}`)) problems.push(`${name}: the release line gives ${release.id} another status than the manifest's ${release.status}`);
+      }
+      if (handoff && name === 'Neighborhoods') {
+        try { report.steps.distance_profile = await checkDistanceDownload(tab, cardSeconds, out); }
+        catch (error) { problems.push('Neighborhoods/distance profile: ' + error.message); }
       }
     }
   }
