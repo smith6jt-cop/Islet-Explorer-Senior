@@ -28,6 +28,16 @@ rehearsal at `f9ef63f`: packaging and sealing took 77 s, and both browser checks
 through the stand-in (`check-viewer.mjs` on each of the three images, `check-senior.mjs`
 on every tab with the sign-in). The VM's data disk had 27 GB free at the inspection of
 2026-11-16; measure it again before any transfer.
+The two Spatial clusters summary cards passed the workstation rehearsal at `28bf54a` on
+dataset `senior-display-20261118-40b43475`: the dataset above plus two evaluations, each an
+entry of its own in the manifest (`docs/DISPLAY_DATASET.md`, "Evaluations") with one small
+table. The 42 earlier tables and the three tile sets are byte for byte those of
+`senior-display-20261118-f9ef63fc`. The container-input fingerprint equalled the registered
+one; the release checker in the container counted 44 tables and 4 entries; the package
+check, the stand-in's 23 answers, the deployment verification, `tab_smoke.R --url` (22
+cards), `check-viewer.mjs` (three images) and `check-senior.mjs --expect-sign-in` passed.
+A first run at `40b4347` passed the same checks and its screenshots showed marks drawn in
+two colours; that was fixed before the run recorded here. Nothing has been transferred.
 
 ## Words
 
