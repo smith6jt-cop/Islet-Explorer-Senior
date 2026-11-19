@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import csv
 from collections import Counter, defaultdict
-from types import SimpleNamespace
 from typing import Callable
 
 import pyarrow as pa
@@ -31,9 +30,8 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 from .built import Built, BuiltTable
-from .sources import (
-    ExportError, Extras, Layer, PinnedSource, SourceSpec, core_package, excluded_on_platform,
-    sha256_file)
+from .donors import read_statuses
+from .sources import ExportError, Extras, Layer, PinnedSource, SourceSpec, excluded_on_platform
 
 MODALITY = "Xenium"
 PLATFORM = "xenium"               # the spelling multiplex5000.cohort.excluded_on takes
@@ -415,53 +413,6 @@ def count_region(source: PinnedSource, acquisition: dict, listed: dict[str, int]
 
 
 # ---------------------------------------------------------------------------------------------
-# disease status
-# ---------------------------------------------------------------------------------------------
-
-def read_statuses(extras: Extras, donors: list[str]) -> tuple[dict[str, str], dict, list]:
-    """Each donor's disease status, read the way the Source Inventory stage reads it: the
-    cohort profile's spellings and aliases, the donor metadata first, then the case export.
-    Returns (donor -> status, what was read as the manifest lists it, the files to re-hash)."""
-    if extras.cohort_profile is None or not extras.donor_status:
-        raise ExportError(f"source {PLATFORM}: the release records no disease status; give "
-                          "--cohort-profile and at least one --donor-status <name>=<file>,<sha256>")
-    core_package()
-    from multiplex5000 import profiles
-    from multiplex5000.stages import inventory
-
-    known = [name for name, _, _ in inventory.STATUS_SOURCES]
-    paths = {}
-    for item in extras.donor_status:
-        if item.name not in known:
-            raise ExportError(f"--donor-status {item.name}: not a status source the Source "
-                              f"Inventory stage reads ({', '.join(known)})")
-        paths[item.name] = item.checked()
-    if not extras.cohort_profile.is_file():
-        raise ExportError(f"--cohort-profile {extras.cohort_profile.name} does not exist")
-    try:
-        cohort = profiles.load_profile(extras.cohort_profile)
-        ids = {donor: cohort.donor_aliases.get(donor, donor) for donor in donors}
-        task = SimpleNamespace(inputs=paths, input=lambda name: paths[name])
-        found, disagree, unknown = inventory._statuses(task, cohort, set(ids.values()))
-    except (ValueError, KeyError) as error:
-        raise ExportError(f"disease status could not be read: {error}") from error
-    if disagree or unknown:
-        raise ExportError("disease status: the recorded sources disagree or use a spelling the "
-                          "cohort profile does not declare: " + "; ".join([*disagree, *unknown]))
-    inputs = {
-        "cohort_profile": {"file": extras.cohort_profile.name,
-                           "sha256": sha256_file(extras.cohort_profile),
-                           "donor_aliases": dict(sorted(cohort.donor_aliases.items()))},
-        "donor_status": [{"name": item.name, "file": item.path.name, "sha256": item.sha256}
-                         for item in extras.donor_status],
-    }
-    watched = [(extras.cohort_profile, inputs["cohort_profile"]["sha256"]),
-               *((item.path, item.sha256) for item in extras.donor_status)]
-    return ({donor: found[ids[donor]][0] for donor in donors if ids[donor] in found},
-            inputs, watched)
-
-
-# ---------------------------------------------------------------------------------------------
 # the tables
 # ---------------------------------------------------------------------------------------------
 
@@ -671,7 +622,7 @@ def build(source: PinnedSource, extras: Extras | None = None,
         *notes]
 
     disease, inputs, watched = read_statuses(
-        extras, sorted({row["donor_id"] for row in acquisitions}))
+        extras, sorted({row["donor_id"] for row in acquisitions}), source.spec.key)
     missing = sorted({row["donor_id"] for row in acquisitions} - set(disease))
     if missing:
         notes.append("no recorded disease status: " + ", ".join(missing))
