@@ -108,6 +108,8 @@ class Extras:
     layers: dict[str, dict[str, Layer]] = field(default_factory=dict)
     cohort_profile: Path | None = None
     donor_status: list[PinnedFile] = field(default_factory=list)
+    #: source key -> name -> a file of that source its ``--source`` pin does not bind.
+    records: dict[str, dict[str, PinnedFile]] = field(default_factory=dict)
 
     def layer(self, release: str, name: str) -> Layer:
         found = self.layers.get(release, {}).get(name)
@@ -115,10 +117,17 @@ class Extras:
             raise ExportError(f"source {release}: needs --layer {release}.{name}=<folder>,<sha256>")
         return found
 
+    def record(self, release: str, name: str) -> PinnedFile:
+        found = self.records.get(release, {}).get(name)
+        if found is None:
+            raise ExportError(f"source {release}: needs --record {release}.{name}=<file>,<sha256>")
+        return found
+
 
 def parse_extras(layers: list[str], notes: list[str], cohort_profile: Path | None,
-                 donor_status: list[str]) -> Extras:
-    """The ``--layer``, ``--layer-note``, ``--cohort-profile`` and ``--donor-status`` arguments."""
+                 donor_status: list[str], records: list[str] | tuple = ()) -> Extras:
+    """The ``--layer``, ``--layer-note``, ``--cohort-profile``, ``--donor-status`` and
+    ``--record`` arguments."""
     said: dict[str, str] = {}
     for text in notes:
         key, sep, note = text.partition("=")
@@ -143,6 +152,14 @@ def parse_extras(layers: list[str], notes: list[str], cohort_profile: Path | Non
             raise ExportError(f"--donor-status {name} was given twice")
         seen.add(name)
         extras.donor_status.append(PinnedFile(name, path, digest))
+    for text in records:
+        key, path, digest = parse_pinned(text, "--record")
+        release, dot, name = key.partition(".")
+        if not dot or not _KEY.match(release) or not _KEY.match(name):
+            raise ExportError(f"--record {text!r}: expected <source>.<name>=<file>,<sha256>")
+        if name in extras.records.setdefault(release, {}):
+            raise ExportError(f"--record {key} was given twice")
+        extras.records[release][name] = PinnedFile(key, path, digest)
     return extras
 
 
@@ -152,12 +169,20 @@ class PinnedSource:
 
     spec: SourceSpec
     hashes: dict[str, str] = field(default_factory=dict)
+    #: name -> where a file of the source is kept when it was given by ``--record`` (or lies
+    #: beside one that was). It is read, hashed and re-hashed like a file of the folder.
+    outside: dict[str, Path] = field(default_factory=dict)
+
+    def _target(self, name: str) -> Path:
+        return self.outside.get(name) or self.spec.folder / name
 
     def path(self, name: str) -> Path:
         """The path of one file of the release, hashed on its first use."""
-        target = self.spec.folder / name
+        target = self._target(name)
         if not target.is_file():
-            raise ExportError(f"source {self.spec.key}: {name} is not in the release folder")
+            raise ExportError(f"source {self.spec.key}: {name} is not in the release folder"
+                              if name not in self.outside else
+                              f"source {self.spec.key}: {name} is not where it was said to be kept")
         if name not in self.hashes:
             self.hashes[name] = sha256_file(target)
         return target
@@ -190,7 +215,7 @@ class PinnedSource:
     def recheck(self) -> None:
         """Hash every file that was read once more; a change since the read stops the run."""
         changed = [name for name, digest in sorted(self.hashes.items())
-                   if sha256_file(self.spec.folder / name) != digest]
+                   if sha256_file(self._target(name)) != digest]
         if changed:
             raise ExportError(
                 f"source {self.spec.key}: changed while it was being read: {', '.join(changed)}")

@@ -10,7 +10,8 @@ The display dataset is the one folder every card of the Senior app reads. It is 
 ```text
 <staging>/<dataset_id>/data/        the folder the container mounts as $ISLET_DATA_ROOT
   manifest.json
-  about/<release key>.json          the release's own descriptor, byte for byte
+  about/<release key>.json          the release's own descriptor, byte for byte (for an
+                                    evaluation: its own receipt)
   tables/<table>.parquet
   tables/pc_cells/c-<16 hex>.parquet   one donor's cells (see "The per-cell tables")
   images/range-probe.ome.tiff       one small synthetic image (see "The probe image")
@@ -67,7 +68,9 @@ and `.jpg`.
   at the same commit gives identical bytes.
 - `viewer` is the block above when the export was given no image tiles, and the block of
   "The viewer" when it was.
-- `status` is one of `provisional`, `candidate`, `accepted`. Nothing exported today is `accepted`.
+- `status` is one of `provisional`, `candidate`, `accepted` for a typing release. Nothing
+  exported today is `accepted`. An evaluation (see "Evaluations") is `exploratory`, and
+  nothing else is.
 - `label_sets` lists every label present in the tables, by set. The app refuses to start in
   production when a label is not declared in the domain file; the exporter refuses to write one.
 - `releases.<key>.counts` holds the release's own totals. Their names are the release kind's:
@@ -288,6 +291,80 @@ an open question, one folds it into Vascular), and neither names the release's
 `Endocrine (ambiguous subtype)`, `Endocrine (unresolved subtype)` or `Immune, class
 unspecified`. Until that is ruled on, the side-by-side donor card has only its Xenium half.
 
+## Evaluations
+
+An **evaluation** is an analysis kept outside the typing releases and computed on its own
+inputs: it can spell a donor differently and count other cells than a release of the same
+modality. A card that reads one must not carry a release's name, so the manifest holds an
+evaluation as an entry of its own under `display.releases`, shaped like a release:
+
+```json
+"<key>": {
+  "kind": "evaluation",
+  "release_id": "<the name of the evaluation's folder>",
+  "modality": "PhenoCycler",
+  "status": "exploratory",
+  "status_note": "<a passage of the evaluation's own text, word for word>",
+  "descriptor": "about/<key>.json",
+  "descriptor_sha256": "<64 hex: the evaluation's receipt>",
+  "counts": {"...": 0},
+  "layers": [],
+  "quoted_from": {"file": "<file of the evaluation that holds the passage>", "sha256": "<64 hex>"},
+  "inputs": {"records": {"<name>": {"file": "<file name>", "sha256": "<64 hex>"}},
+             "cohort_profile": {"...": "as for a release"}, "donor_status": []}
+}
+```
+
+- `kind` is absent for a typing release and `evaluation` for an evaluation. `exploratory` is
+  the status of an evaluation and its only one; the exporter, `verify`, the app's start-up
+  and the release checker each refuse the one without the other. `--status` never applies
+  to an evaluation.
+- **Id and pin.** The id is the name of the evaluation's folder (the `--source` argument
+  must name it). The pin is the sha256 of its receipt, copied to `about/<key>.json`.
+- **Records.** A file the receipt does not bind by hash -- a summary table beside the
+  receipt, or a receipt kept outside the folder -- is given with
+  `--record <key>.<name>=<file>,<sha256>` and pinned by its own hash. `inputs.records` lists
+  each by name with a file name and a sha256, never a path.
+- **The status note is a quote.** `status_note` must be found, word for word, in one of the
+  files the evaluation wrote about itself; `quoted_from` names that file and its hash. A
+  note that is not a quote stops the export, and `verify` looks again. Nothing here
+  characterises an evaluation in the exporter's own words.
+- Every existing rule holds for an evaluation's tables: `release` names the evaluation's
+  key, `source` and `source_sha256` the file the rows came from, and every label is declared
+  in the domain file. Rows are copied; no cell, image or result-folder path is exported.
+- `disease` is read as for the Xenium release (the evaluations record none), through the
+  cohort profile's declared `donor_aliases`. A donor id is left as the evaluation spells it.
+- A cluster number is a label local to one scan or region, one group and one setting. None
+  is exported, only how many there are; a cluster is never a cell type.
+
+| key | table | one row is | source | columns |
+|---|---|---|---|---|
+| `phenocycler_clusters` | `pc_spatial_clusters` | scan × cluster group × setting | `group_summary.csv` (record `summary`) | `unit_id, donor, disease, group, compartment, marker_count, lambda_value, cells, n_clusters, pca_components, pca_variance_explained, spatial_same_cluster_fraction` |
+| `xenium_clusters` | `xe_spatial_clusters` | region × setting | each region's own receipt, through `final_receipt.json` (record `receipt`) | `unit_id, acquisition_id, donor, disease, tissue, genes_used, lambda_value, native_cells, cells, n_clusters, pca_components, pca_variance_explained` |
+
+**`phenocycler_clusters`** (`display_export/phenocycler_clusters.py`). The receipt is
+`controller_receipt.json`; it must record a complete run with no failure. Rows are the
+summary's, less its `result_directory`. `group` is the evaluation's own name of a cluster
+group; `compartment` is that name up to `__` (the evaluation names the group of a lymph node
+annotation `pln__<annotation id>`). `cells` are the cells clustered in that group, the same
+at every setting; `spatial_same_cluster_fraction` is the share of the links of the
+evaluation's own spatial graph that join two cells of one cluster. Held to the receipt: the
+scans, their donors, and each scan's groups adding up to the cells the receipt records as
+clustered. `counts`: `donors, scans, clustered_cells`. Label set `pc_cluster_compartment`.
+
+**`xenium_clusters`** (`display_export/xenium_clusters.py`). The receipt is the evaluation's
+`final_receipt.json`, kept outside its folder of results and so given as the record
+`receipt`; its `execution_inventory.json` and its own text are read from beside it. Three
+levels are held to each other before a row is written: the final receipt gives the
+inventory's hash; the inventory names, for every region, the receipt the evaluation selected
+and its hash; that receipt must describe the same region, cells and cluster counts. A
+region's superseded generation is never read. `acquisition_id` is the key the Xenium release
+uses for the same region; `tissue` is the evaluation's own. `native_cells` are the region's
+cells and `cells` those clustered. The evaluation reads no cell typing: it also clustered
+the regions a typing release records as unavailable. `counts`: `donors, regions,
+pancreas_regions, lymph_node_regions, cells, clustered_cells`; the clusters added up per
+setting are held to the final receipt as well. Label set `xe_cluster_tissue`.
+
 ## The viewer
 
 The Viewer tab shows images through the TissUUmaps page the app bundle carries
@@ -392,3 +469,18 @@ The Xenium release takes more arguments, on `plan`, `export` and `verify` alike:
 pin and to the manifest, and prints the receipt's totals and the decisions' total beside the
 ones recomputed from the tables (cells left out by a decision are counted back in from
 `xe_decision_exclusions`). It does not repeat the cell-for-cell match.
+
+An evaluation, on `plan`, `export` and `verify` alike (the last two need the status source
+arguments above for `disease`):
+
+```text
+--source phenocycler_clusters=<evaluation folder>,<its name>,<sha256 of controller_receipt.json>
+--record phenocycler_clusters.summary=<its group_summary.csv>,<sha256>
+--source xenium_clusters=<evaluation folder>,<its name>,<sha256 of final_receipt.json>
+--record xenium_clusters.receipt=<its final_receipt.json>,<the same sha256>
+--status-note <key>="<a passage of the evaluation's own text>"     (export)
+```
+
+`verify` checks each pin and each record again, holds the kind to the status, finds the
+status note in the evaluation's text again, and prints the evaluation's own totals beside
+the ones recomputed from its table.

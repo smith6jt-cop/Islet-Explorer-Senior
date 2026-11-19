@@ -17,7 +17,13 @@ from .sources import REPO, ExportError
 
 SCHEMA_VERSION = 1
 DISPLAY_SCHEMA = "senior.display/1"
-STATUSES = ("provisional", "candidate", "accepted")
+#: What a typing release can be. Nothing exported today is ``accepted``.
+RELEASE_STATUSES = ("provisional", "candidate", "accepted")
+#: An evaluation -- an analysis kept outside the typing releases, computed on its own inputs
+#: -- has one status, and only an evaluation has it.
+KIND_EVALUATION = "evaluation"
+EVALUATION_STATUS = "exploratory"
+STATUSES = (*RELEASE_STATUSES, EVALUATION_STATUS)
 MANIFEST_NAME = "manifest.json"
 #: What the commit named in the manifest must hold unchanged: the exporter and the domain files.
 WATCHED = ("scripts/senior", "apps/islet/config")
@@ -102,6 +108,19 @@ def load(folder: Path) -> dict:
     if not path.is_file():
         raise ExportError(f"{folder.name}: no {MANIFEST_NAME}")
     return json.loads(path.read_bytes())
+
+
+def kind_problems(key: str, release: dict) -> list[str]:
+    """A source's kind and status, held to each other: an evaluation is exploratory and
+    nothing else is."""
+    kind, status = release.get("kind"), release.get("status")
+    if status not in STATUSES:
+        return [f"{key}: status {status!r} is not one of the contract's"]
+    if kind not in (None, KIND_EVALUATION):
+        return [f"{key}: kind {kind!r} is not one of the contract's"]
+    if (kind == KIND_EVALUATION) != (status == EVALUATION_STATUS):
+        return [f"{key}: {EVALUATION_STATUS} is the status of an evaluation, and its only one"]
+    return []
 
 
 def envelope_problems(manifest: dict, allow_dirty: bool = False) -> list[str]:

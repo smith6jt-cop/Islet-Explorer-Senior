@@ -20,6 +20,14 @@ A release that needs more than its own folder takes it as arguments too (the Xen
     --donor-status <name>=<file>,<sha256>
     --status-note <key>="<why that release has its status>"
 
+An evaluation -- an analysis kept outside the typing releases -- is a source too, held in the
+manifest as an entry of its own. Its id is its folder's name, its pin the hash of its receipt,
+its status the one an evaluation has, and its status note a passage of its own text:
+
+    --source <key>=<evaluation folder>,<its name>,<sha256 of its receipt>
+    --record <key>.<name>=<file>,<sha256>      a file the receipt does not bind by hash
+    --status-note <key>="<a passage of the evaluation's own text, word for word>"
+
 The contract is ``docs/DISPLAY_DATASET.md``. Sources are arguments: no release id, donor,
 cohort size or label is written in this code. A source whose descriptor hash or id differs
 from its pin stops the run; so does a source file that changes while it is read. Rows are
@@ -37,12 +45,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from display_export import cells, labels, manifest, phenocycler, probe_image, viewer, xenium  # noqa: E402
+from display_export import (  # noqa: E402
+    cells, labels, manifest, phenocycler, phenocycler_clusters, probe_image, viewer, xenium,
+    xenium_clusters)
 from display_export.sources import (  # noqa: E402
     ExportError, Extras, PinnedSource, parse_extras, parse_source, sha256_bytes, sha256_file)
 
-#: source key -> the module that knows that kind of release. Each names its own totals.
-ADAPTERS = {"phenocycler": phenocycler, "xenium": xenium}
+#: source key -> the module that knows that kind of source. Each names its own totals. The
+#: last two are evaluations: they declare ``KIND`` and ``STATUS`` and check their own pin.
+ADAPTERS = {"phenocycler": phenocycler, "xenium": xenium,
+            "phenocycler_clusters": phenocycler_clusters, "xenium_clusters": xenium_clusters}
 _DATASET_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 _ABSOLUTE = re.compile(r"(?:^|[\s\"'=(])(?:/[^\s/]+/|[A-Za-z]:\\)")
 
@@ -53,7 +65,19 @@ _ABSOLUTE = re.compile(r"(?:^|[\s\"'=(])(?:/[^\s/]+/|[A-Za-z]:\\)")
 
 def extras_of(args) -> Extras:
     return parse_extras(args.layer, getattr(args, "layer_note", []), args.cohort_profile,
-                        args.donor_status)
+                        args.donor_status, args.record)
+
+
+def status_of(adapter, args) -> str:
+    """An evaluation has its own status; a release has the one given."""
+    return getattr(adapter, "STATUS", None) or args.status
+
+
+def pinned_descriptor(adapter, source: PinnedSource, extras: Extras) -> dict:
+    """The source's descriptor after its pin was checked, the way that kind of source checks it."""
+    if hasattr(adapter, "check_pin"):
+        return adapter.check_pin(source, extras)
+    return source.check_pin(adapter.DESCRIPTOR, adapter.DESCRIPTOR_ID_KEY)
 
 
 def read_sources(arguments: list[str],
@@ -74,6 +98,9 @@ def read_sources(arguments: list[str],
     unused = sorted(set((extras or Extras()).layers) - set(out))
     if unused:
         raise ExportError(f"--layer names release(s) that were not given as a --source: {unused}")
+    unused = sorted(set((extras or Extras()).records) - set(out))
+    if unused:
+        raise ExportError(f"--record names source(s) that were not given as a --source: {unused}")
     return out
 
 
@@ -153,7 +180,8 @@ def check_labels(label_sets, domain: Path | None, allow_undeclared: bool) -> str
 def describe(sources, out: Path | None, records: list[dict] | None = None) -> list[str]:
     lines = [f"target folder: {out if out is not None else '(none given)'}"]
     for key, (source, built) in sources.items():
-        lines.append(f"release {key}: {source.spec.release_id}  descriptor sha256 "
+        lines.append(f"{getattr(ADAPTERS[key], 'KIND', None) or 'release'} {key}: "
+                     f"{source.spec.release_id}  descriptor sha256 "
                      f"{source.spec.descriptor_sha256} (matches the pin)")
         if built.removed:
             lines.append(f"  removed by the central exclusion: {', '.join(built.removed)}")
@@ -215,8 +243,8 @@ def command_plan(args) -> int:
 def _refuse_flags(args) -> None:
     if args.production and (args.allow_dirty or args.allow_undeclared_labels):
         raise ExportError("--production refuses --allow-dirty and --allow-undeclared-labels")
-    if args.status not in manifest.STATUSES:
-        raise ExportError(f"--status must be one of {', '.join(manifest.STATUSES)}")
+    if args.status not in manifest.RELEASE_STATUSES:
+        raise ExportError(f"--status must be one of {', '.join(manifest.RELEASE_STATUSES)}")
     for name in ("viewer_note", "dataset_id"):
         if not (getattr(args, name) or "").strip():
             raise ExportError(f"--{name.replace('_', '-')} is required and may not be empty")
@@ -265,13 +293,17 @@ def write_dataset(folder: Path, sources, args, commit: str, dirty: bool,
         releases[key] = {
             "release_id": source.spec.release_id,
             "modality": adapter.MODALITY,
-            "status": args.status,
+            "status": status_of(adapter, args),
             "status_note": notes[key],
             "descriptor": about,
             "descriptor_sha256": source.spec.descriptor_sha256,
             "counts": {total: built.records[total] for total in adapter.TOTALS},
             "layers": built.layers,
         }
+        if getattr(adapter, "KIND", None):
+            # An evaluation: marked as one, and its note is a passage of its own text.
+            releases[key] = {"kind": adapter.KIND, **releases[key],
+                             "quoted_from": adapter.quoted_from(source, notes[key])}
         if built.inputs:
             releases[key]["inputs"] = built.inputs
         for name, item in built.tables.items():
@@ -348,11 +380,14 @@ def command_export(args) -> int:
             f"name ({', '.join(manifest.WATCHED)}). Commit first; --allow-dirty writes "
             "git_dirty: true, which no release accepts.")
     extras = extras_of(args)
-    status_notes(args.status_note, [parse_source(text).key for text in args.source])
+    notes = status_notes(args.status_note, [parse_source(text).key for text in args.source])
     sources = read_sources(args.source, extras)
     problems = [p for key, (_, built) in sources.items() for p in held_to_records(key, built)]
     if problems:
         raise ExportError("nothing was written:\n  " + "\n  ".join(problems))
+    for key, (source, _) in sources.items():
+        if getattr(ADAPTERS[key], "KIND", None):
+            ADAPTERS[key].quoted_from(source, notes[key])     # refuses a note that is not a quote
     label_line = check_labels(all_label_sets(sources), args.domain, args.allow_undeclared_labels)
     records = viewer_records(args, sources)
 
@@ -534,13 +569,26 @@ def verify(folder: Path, source_arguments: list[str], domain: Path | None,
         if key not in specs or key not in ADAPTERS:
             continue
         adapter, spec = ADAPTERS[key], specs[key]
-        lines.append(f"release {key}: {release.get('release_id')}  status {release.get('status')}")
-        if release.get("status") not in manifest.STATUSES:
-            problems.append(f"{key}: status {release.get('status')!r} is not one of the contract's")
+        evaluation = getattr(adapter, "KIND", None)
+        lines.append(f"{evaluation or 'release'} {key}: {release.get('release_id')}  "
+                     f"status {release.get('status')}")
+        problems += manifest.kind_problems(key, release)
+        if release.get("kind") != evaluation:
+            problems.append(f"{key}: the manifest's kind {release.get('kind')!r} is not that "
+                            "of the source given")
         own = {n: t for n, t in on_disk.items() if entries[n]["release"] == key}
         try:
             source = PinnedSource(spec)
-            source.check_pin(adapter.DESCRIPTOR, adapter.DESCRIPTOR_ID_KEY)
+            pinned_descriptor(adapter, source, extras)
+            if evaluation:
+                if adapter.quoted_from(source, release.get("status_note")) != release.get("quoted_from"):
+                    raise ExportError(f"{key}: its status note is not the passage the manifest "
+                                      "says it quotes")
+                pinned = (release.get("inputs") or {}).get("records") or {}
+                for name in adapter.RECORDS:
+                    if (pinned.get(name) or {}).get("sha256") != extras.record(key, name).sha256:
+                        raise ExportError(f"{key}: record {name}: the manifest's sha256 is not "
+                                          "the pin given")
             for layer in release.get("layers") or []:
                 given = extras.layer(key, layer["name"])
                 if given.sha256 != layer["sha256"]:
@@ -640,6 +688,9 @@ def parser() -> argparse.ArgumentParser:
     def extra(sub):
         sub.add_argument("--layer", action="append", default=[], metavar="KEY.LAYER=FOLDER,SHA256",
                          help="something applied on top of a release, pinned by one file's hash")
+        sub.add_argument("--record", action="append", default=[], metavar="KEY.NAME=FILE,SHA256",
+                         help="a file of a source that its --source pin does not bind by hash: "
+                              "a summary beside the receipt, or a receipt kept outside the folder")
         sub.add_argument("--cohort-profile", type=Path,
                          help="the profile that declares donor aliases and status spellings")
         sub.add_argument("--donor-status", action="append", default=[], metavar="NAME=FILE,SHA256",
@@ -668,7 +719,9 @@ def parser() -> argparse.ArgumentParser:
     export = commands.add_parser("export", help="write the dataset into a new folder")
     common(export, out_required=True)
     export.add_argument("--dataset-id", required=True)
-    export.add_argument("--status", default=manifest.STATUSES[0], choices=manifest.STATUSES)
+    export.add_argument("--status", default=manifest.RELEASE_STATUSES[0],
+                        choices=manifest.RELEASE_STATUSES,
+                        help="the status of every typing release; an evaluation has its own")
     export.add_argument("--status-note", required=True, action="append", metavar="[KEY=]SENTENCE",
                         help="one sentence: why a release has that status; repeat with "
                              "<key>= in front for a release with a note of its own")
