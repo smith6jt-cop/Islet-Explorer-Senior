@@ -140,4 +140,4 @@ server <- function(input, output, session) {
   observeEvent(input$help_tips, showModal(ie_tab_tips_modal(active_tab())))
 }
 
-shinyApp(ui, server)
+ie_sockjs_compat(shinyApp(ui, server))
