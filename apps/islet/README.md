@@ -1,62 +1,49 @@
-# Islet Explorer application
+# MultiPlex5000 Shiny app
 
-This is the monorepo's modular R Shiny consumer for islet, spatial,
-trajectory, viewer, statistics, inflammation, and optional AI views.
+MultiPlex5000 reads one display dataset. Its manifest supplies the typing releases, exploratory evaluations, table hashes, viewer tile sets, and display domain. The November 18 IO60 dataset exposes 22 cards across Cohort, Plot, Trajectory, Spatial, Neighborhoods, Xenium, and Viewer. Both typing releases carry provisional status. The two spatial-cluster summaries each cite their own exploratory evaluation. [Display dataset contract](../../docs/DISPLAY_DATASET.md)
 
-## Two domains, selected by `ISLET_DOMAIN_CONFIG`
+## Start on the workstation
 
-The app serves **two deliberately separate datasets**. They share five donors and
-no vocabulary, so they are never merged — a cross-donor comparison spanning both
-would compare methods, not biology.
-
-| domain | config | data root |
-|---|---|---|
-| legacy CODEX, 15 donors | `config/islet_default.yml` | `../../data/app_data` |
-| PhenoCycler run cohort, 20 donors (17 clean + 3 marginal) | `config/io60_default.yml` | `../../data/development/typing/app` |
-
-`ISLET_DOMAIN_CONFIG` picks one; with it unset the app falls back to the CODEX
-contract. Every data path resolves through `ieCore::domain_data_root()` /
-`domain_data_file()`, and `tests/testthat/test-domain-data-paths.R` asserts that a
-path cannot escape the active domain's root.
-
-The run cohort's display vocabulary has **nine entries and eight cell types**: the
-eight classes the subpanel classification decides, plus `Unresolved`, which is an
-*absence* rather than a class. **No cell carries `Unresolved` today** — the
-refinement pass that writes it was ruled in on 2026-09-23 and is wired as the
-`build_cells.py --refine` join (into `refined_class`, beside `cell_class`), and that
-join has not run; `typing/app` is built from `cell_class`, eight classes plus
-`Excluded`. It is declared ahead of its data so a card meets a named
-absence instead of an unmapped value. See the header of `config/io60_default.yml`.
-
-These configs are downstream display contracts. They must not be used to define
-upstream marker calls, positivity or cell identities.
-
-## Running it
-
-Shared domain, typography, safe-join and statistical code lives once in
-`../R/ieCore`; `R/00_00_iecore.R` loads it before the tab modules. Run from this
-directory so the relative data roots above stay exact. **R 4.5.1 with the
-`~/R/…/4.5` library** — `/usr/bin/Rscript` is 4.6.1 and silently lacks the
-dependencies.
+Open a shell on the workstation and run the following commands. The app lives on the `senior/devislet-display` branch in its own worktree. Point `ISLET_DATA_ROOT` at the folder containing `manifest.json`.
 
 ```bash
-cd apps/islet
-Rscript tests/parse_check.R
-Rscript tests/run_tests.R
-
-# run cohort
-ISLET_DOMAIN_CONFIG=config/io60_default.yml \
-  Rscript -e 'shiny::runApp(".", port = 7777)'
-
-# legacy CODEX domain, with the heavy backends off
-ISLET_USE_DUCKDB=FALSE ISLET_USE_MIRAI=FALSE ISLET_ENABLE_AI=FALSE \
-  Rscript -e 'shiny::runApp(".", launch.browser = TRUE)'
+cd /home/smith6jt/IO60panc2nd/Islet-Explorer-Senior.worktrees/devislet-display/apps/islet
+export ISLET_DATA_ROOT=/data/io60-display/datasets/senior-display-20261118-40b43475/data
+/opt/R/4.5.1/bin/Rscript -e 'shiny::runApp(".", host = "127.0.0.1", port = 7777)'
 ```
 
-The development server is not a deployment test: Avivator needs HTTP Range, which
-`runApp` does not serve.
+Open `http://127.0.0.1:7777/`. Stop with Ctrl-C. This starts the analysis cards directly from source. The Viewer needs the rendered TissUUmaps page and image mounts supplied by the packaged workstation rehearsal. September-era tabs are archived under `legacy/`. [Workstation rehearsal](../../deploy/DEPLOY.md#workstation-rehearsal) · [Legacy tab inventory](legacy/README.md)
 
-Per-tab conventions are in `CLAUDE.md`; longer write-ups in `docs/`. Deployment
-and the deliberately separate publication build are documented in
-`../../deploy/DEPLOY.md`. The lymphoid configuration/fixture is under `../lymph`;
-it is not a second app fork.
+## Check the app and its data
+
+From a fresh workstation shell, run the app, export, and stub deployment tests. The Python interpreter lives in the sibling checkout. The Makefile puts this worktree’s MultiPlex5000 sources first for the exporter tests.
+
+```bash
+cd /home/smith6jt/IO60panc2nd/Islet-Explorer-Senior.worktrees/devislet-display
+make PY=/home/smith6jt/IO60panc2nd/Islet-Explorer-Senior/.venv/bin/python \
+     RSCRIPT=/opt/R/4.5.1/bin/Rscript test-r-parse test-r-app test-display test-deploy
+
+/opt/R/4.5.1/bin/Rscript deploy/pubapps/verify_release_data.R \
+    --root /data/io60-display/datasets/senior-display-20261118-40b43475/data \
+    --domain-dir apps/islet/config --mode full
+```
+
+Full verification rehashes the image tiles along with the tables. For the signed-in browser and three-donor Viewer checks, follow the container rehearsal in the runbook. It also records the app revision and evidence directory for each run. [Deployment runbook](../../deploy/DEPLOY.md)
+
+## Reproduce the November 18 baseline
+
+| Input | Recorded value |
+|---|---|
+| App revision exercised in the container | `28bf54ac3d4e116f4d81ec6740d94c273a992ce9` |
+| Handoff revision recording that rehearsal | `0013f071df9078139bcb22ff6dc2ef895cd3cdcc` |
+| IO60 display dataset | `senior-display-20261118-40b43475` |
+| CODEX packaging tools commit | `ac2fb41043bfa097e1901bc272978f882f07755c` |
+| Rendered viewer page tree SHA-256 | `6e5d89f1d7ed5f7591b6e3be01d246ca8a47f386dc0a33e5ed68c75e36cb150c` |
+| Registered runtime inputs SHA-256 | `6f1183acc45c571261aedcc124b4eaa82647cbbf764d4ac0cf7d4f1d4e1eab50` |
+| Registered container image ID | `sha256:e14329ba52d81dc85f65e6fd13023a8bb0ac47cbfd9ee37c04ad8681ea4068c2` |
+
+The retained viewer page is in `/data/io60-display/viewer-trial-20261117/page`. The assembly script computes its tree digest. The November 18 assembly log, browser reports, and screenshots are in `/data/io60-display/rehearsal-20261118-clusters-b`. Reassemble the app from the chosen commit in a fresh scratch directory on `/data`. [Assembly script](../../deploy/pubapps/assemble-app-source.sh)
+
+## Follow-up work
+
+For the next viewer overlay, match cell IDs and geometry against the release-pinned QuPath manifest at `/home/smith6jt/IO60panc2nd/Islet-Explorer-Senior/core/multiplex5000/data/qupath_manifest_v3.json`. The image and channel records match for the three tiled donors, but their trial and release segmentation hashes differ. Cross-platform “Both” cards remain paused at the maintainer’s request. Selected Xenium reruns, post-Xenium IF, and the source and countable states for a lymph-node card await separate decisions. The UFRC dev-site switch has its own approval and resource requirements. [Card conventions](CLAUDE.md) · [Deployment requirements](../../deploy/DEPLOY.md#gates--only-the-maintainer-opens-these)
