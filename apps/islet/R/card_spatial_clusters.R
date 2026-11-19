@@ -129,11 +129,12 @@ sc_figure <- function(rows, measure, setting, source, status_colors, release_key
   for (status in statuses) {
     part <- drawn[if (is.na(status)) is.na(drawn$status) else drawn$status %in% status, , drop = FALSE]
     if (!nrow(part)) next
+    # The outline is given the mark's own colour: left to the figure it takes another.
+    colour <- if (is.na(status)) IE_MUTED else unname(status_colors[status])
     p <- plotly::add_trace(
       p, x = part$shown, y = part$name, type = "scatter", mode = "markers",
       name = if (is.na(status)) "No recorded status" else status, text = part$text, hoverinfo = "text",
-      marker = list(size = 10, symbol = part$symbol, line = list(width = 2),
-                    color = if (is.na(status)) IE_MUTED else unname(status_colors[status])))
+      marker = list(size = 10, symbol = part$symbol, color = colour, line = list(width = 2, color = colour)))
   }
   fonts <- plotly_islet_fonts()
   p$x$layout$height <- 190 + 19 * nrow(units)
@@ -190,6 +191,10 @@ sc_state_line <- function(rows, setting, measure, source, by_display) {
       paste0("Each row is one ", source$one, if (identical(source$one, source$of)) "" else paste0(" of one ", source$of),
              ": its cells were clustered by themselves, apart from every other ", source$one,
              ". The mark is that clustering at the chosen setting. Rows are in order of donor status, then donor."),
+      if ("group" %in% names(rows))
+        paste("A cluster group is one recorded compartment of one scan: the pancreas context (the cells of a",
+              "pancreas slide that lie in no lymph node annotation), one lymph node annotation on that slide, or",
+              "a dedicated lymph node slide. The annotations are used as they were recorded."),
       paste("The setting (λ) is the weight the method gives to a cell's neighbourhood. At zero the neighbourhood",
             "is not used and cells are grouped by their own measurements alone; a larger value gives the",
             "neighbourhood more weight."),

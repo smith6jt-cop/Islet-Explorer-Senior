@@ -96,6 +96,11 @@ test_that("one mark is one clustering at one setting; nothing is pooled and no c
   expect_identical(sum(lengths(lapply(drawn, `[[`, "x"))), 2L)
   expect_setequal(unlist(lapply(drawn, `[[`, "x")), shown$n_clusters[shown$lambda_value == 0.2])
   expect_setequal(vapply(drawn, `[[`, "", "name"), c("ND", "Aab+"))
+  # a mark is one colour, its donor's status colour, outline and all
+  for (trace in drawn) {
+    expect_identical(trace$marker$color, unname(colours[trace$name]))
+    expect_identical(trace$marker$line$color, trace$marker$color)
+  }
   text <- unlist(lapply(drawn, `[[`, "text"))
   expect_true(all(grepl("pancreas_context", text, fixed = TRUE)))
   expect_false(any(grepl("mean|median|p =|cell type", text, ignore.case = TRUE)))
