@@ -44,7 +44,7 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
 # ---- a small synthetic display dataset --------------------------------------
 # Three made-up donors, written with DuckDB so the fixture needs nothing the container image
 # lacks. Donor ids, the release id and every count are invented; none is a real one.
-.fixture_dataset <- function(dir = tempfile("display-"), mutate = identity, tables = NULL) {
+.fixture_dataset <- function(dir = tempfile("display-"), mutate = identity, tables = NULL, prepare_tables = identity) {
   data_root <- file.path(dir, "data")
   dir.create(file.path(data_root, "tables"), recursive = TRUE)
   dir.create(file.path(data_root, "about"))
@@ -180,6 +180,7 @@ sys.source(.find_source("R/00_audit.R"), envir = globalenv())
                  xe_spatial_clusters = region_clusters)
   for (donor in donors$donor) frames[[paste0("pc_cells.", donor)]] <- cells[cells$donor == donor, ]
   if (!is.null(tables)) frames <- frames[grepl(paste0("^(", paste(tables, collapse = "|"), ")([.]|$)"), names(frames))]
+  frames <- prepare_tables(frames)
   entries <- list()
   for (name in names(frames)) {
     part <- startsWith(name, "pc_cells.")

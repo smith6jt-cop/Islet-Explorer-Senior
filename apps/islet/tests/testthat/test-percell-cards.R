@@ -263,6 +263,53 @@ test_that("the distance profile counts one donor's cells in its span and names t
                   "plotly")
 })
 
+test_that("distance profiles distinguish measured zeros, missing distances, and undefined shares", {
+  previous <- ie_release()
+  withr::defer(ie_release_set(previous))
+  root <- .fixture_dataset(tables = c("pc_donors", "pc_donor_composition", "pc_cells"), prepare_tables = function(frames) {
+    cells <- frames[["pc_cells.A1"]][1:5, ]
+    cells$primary <- c("Alpha", "Beta", "Alpha", "Immune", "Exocrine")
+    cells$signed_dist_islet_um <- c(1, 6, 11, 300, NA)
+    frames[["pc_cells.A1"]] <- cells
+    frames[["pc_cells.B2"]]$signed_dist_islet_um <- NA_real_
+    comp <- frames$pc_donor_composition
+    states <- comp[comp$donor == "A1" & comp$level == "primary", ][1:2, ]
+    states$label <- c("Delta", "Lymphatic")
+    states$cells <- c(0, NA)
+    states$assessable <- c(TRUE, FALSE)
+    frames$pc_donor_composition <- rbind(comp, states)
+    frames
+  })
+  ie_release_boot(data_root = root, config_dir = .app_config_dir)
+  profile <- app$pc_distance_profile("A1", "primary")
+  bins <- profile$bins
+  expect_equal(profile$beyond$measured, 4)
+  expect_match(app$pc_distance_profile_state(profile), "Of 4 cells with recorded distances, 3 lie in the displayed span", fixed = TRUE)
+  expect_match(app$pc_distance_profile_state(profile), "Cells without a recorded distance: 1.", fixed = TRUE)
+  expect_equal(profile$beyond$outside, 1)
+  expect_setequal(profile$unavailable, c("Exocrine", "Lymphatic"))
+  expect_true(all(is.na(bins$cells[bins$label %in% profile$unavailable])))
+  outside <- bins[bins$label %in% c("Immune", "Delta"), ]
+  expect_true(all(outside$cells == 0))
+  expect_true(all(is.na(outside$class_share_per_um)))
+  alpha <- bins[bins$label == "Alpha", ]
+  expect_equal(alpha$from_um, seq(-100, 195, by = 5))
+  expect_equal(alpha$cells[alpha$bin %in% 0:2], c(1, 0, 1))
+  expect_equal(alpha$share_at_distance[alpha$bin %in% 0:2], c(1, 0, 1))
+  expect_true(is.na(alpha$share_at_distance[alpha$bin == 3]))
+  expect_equal(alpha$class_share_per_um[alpha$bin %in% 0:2], c(0.1, 0, 0.1))
+  expect_equal(sum(alpha$class_share_per_um) * app$PC_PROFILE_STEP_UM, 1)
+  shown <- traces(app$pc_distance_profile_figure(profile, app$pc_cell_labels("primary", "Alpha"),
+                                                 "density", "count", "phenocycler"))[[1]]
+  expect_equal(as.numeric(shown$y[shown$x %in% c(2.5, 7.5, 12.5)]), c(1, 0, 1))
+  expect_match(shown$text[shown$x == 7.5], "0 of 1 cells")
+  none <- app$pc_distance_profile("B2", "primary")
+  expect_equal(none$beyond$measured, 0)
+  expect_identical(app$pc_distance_profile_state(none), "Donor B2 (Aab+). Distance profile unavailable. No cell has a recorded distance.")
+  expect_true(all(is.na(none$bins$cells)))
+  expect_true(all(is.na(none$bins$bin_cells)))
+})
+
 test_that("the feature heatmap holds one donor's fitted islets and leaves an unavailable feature out", {
   found <- app$pc_feature_values("A1", "marker::core")
   expect_identical(found$islets, 3L)
