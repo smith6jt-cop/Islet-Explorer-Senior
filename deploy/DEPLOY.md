@@ -1,9 +1,8 @@
 # Deploying the Senior app: the one runbook
 
-The Senior app (`apps/islet`) is served in one place besides the workstation: the dev address
-`https://devislet-explorer.rc.ufl.edu/islet-explorer/`, on the UF Research Computing PubApps
-VM, inside the architecture UFRC built under ticket 83810. Production
-(`islet-explorer.rc.ufl.edu`) is the CODEX app and is never touched from here.
+The Senior app (`apps/islet`) runs on the workstation. Its deployment target is the dev address
+`https://devislet-explorer.rc.ufl.edu/islet-explorer/` on the UF Research Computing PubApps VM
+under ticket 83810. The CODEX app holds the production address, `islet-explorer.rc.ufl.edu`.
 
 Plan of record: `docs/PLAN_2026-11-14_SENIOR_ON_DEVISLET.txt`. Dataset layout:
 `docs/DISPLAY_DATASET.md`. Everything this runbook runs is under `deploy/pubapps/`; the
@@ -38,6 +37,57 @@ check, the stand-in's 23 answers, the deployment verification, `tab_smoke.R --ur
 cards), `check-viewer.mjs` (three images) and `check-senior.mjs --expect-sign-in` passed.
 A first run at `40b4347` passed the same checks and its screenshots showed marks drawn in
 two colours; that was fixed before the run recorded here. Nothing has been transferred.
+
+## November 19 workstation handoff
+
+The local MultiPlex5000 app is on `senior/devislet-display`. The tested app commit is
+`ced2c673ac0368044b76e52396edab047a217b01` and its assembly commit is
+`a3e664ddb4fc5adc7beeb8fc681133744bf3da08`. It uses dataset
+`senior-display-20261118-40b43475` (manifest SHA-256
+`7fb48e8e5e5e1d50dd7d67c177b6c18cc434cb3d649240a83d7b100e021d61ae`).
+The November 18 viewer page, CODEX tools, and registered image pins are recorded in
+the [app README](../apps/islet/README.md#reproduce-the-november-18-baseline).
+
+The retained [handoff evidence](/data/io60-display/takeover-20261119-local/README.md)
+includes the final browser reports, screenshots, CSV, input hashes, and command scripts.
+To launch the tested image on the workstation, run the following from this worktree's root.
+Open `http://127.0.0.1:3845/islet-explorer/` after the health check. When finished,
+run `deploy/pubapps/rehearsal/stop-local.sh`.
+
+```bash
+ev=/data/io60-display/takeover-20261119-local
+deploy/pubapps/rehearsal/run-local.sh \
+    --app-bundle "$ev/project/apps/senior-app-browser-compat" \
+    --data "$ev/project/releases/senior-data-rehearsal/data" \
+    --runtime-dir "$ev/manual-preview"
+```
+
+To check the corrected profile, open **Neighborhoods** and choose donor **112** on
+**Cell distribution around islets**. On **Distance-to-islet profile**, choose
+**Where each class lies**, **Detail**, **Cells**, and select only **Regulatory T cell**
+under **Include classes**. The line stays at zero across the 17 bins from 65 to
+150 µm, with one cell in each bordering bin. The CSV contains all classes. Filter its
+`class` column to `T-regulatory` to compare the same 60 bin counts. Missing measurements
+and proportions with zero denominators are recorded as `NA`.
+
+For a complete repeat from fresh scratch, use this worktree at the tested revision
+or its documentation-only handoff commit. These workstation commands verify the
+original data, test the code, assemble the app in the pinned image, run the signed-in
+browser checks, and stop the local services.
+
+```bash
+ev=/data/io60-display/takeover-20261119-local
+scratch=$(mktemp -d /data/io60-display/repeat-local.XXXXXX)
+bash "$ev/verify-inputs.sh" "$scratch"
+bash "$ev/test-app.sh" "$scratch"
+bash "$ev/rehearse.sh" "$scratch" ced2c673ac0368044b76e52396edab047a217b01
+```
+
+Chrome 158 requires a document-level opt-in for the registered Shiny Server's
+SockJS unload handler. The app sets `Permissions-Policy: unload=(self)` on its root
+HTML response in that runtime and preserves any existing permission policy. Retire
+the compatibility hook when the registered client stops using `unload`.
+[Chrome guidance](https://developer.chrome.com/docs/web-platform/deprecating-unload#permissions_policy)
 
 ## Words
 
