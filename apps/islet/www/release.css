@@ -13,7 +13,8 @@ select:focus-visible, [tabindex]:focus-visible { outline: 3px solid #ffbf47 !imp
 .ie-release-modality { font-weight: 800; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
 .ie-release-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
 .ie-release-status { font-weight: 800; }
-.ie-release-status-provisional, .ie-release-status-candidate { color: var(--color-accent); }
+.ie-release-status-provisional, .ie-release-status-candidate,
+.ie-release-status-exploratory { color: var(--color-accent); }
 .ie-release-note { color: var(--color-neutral-700, #4a4644); }
 
 .ie-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

@@ -62,7 +62,11 @@ ie_flag <- function(name, default = "0") {
   .ie_release_stop("no SHA-256 implementation available to check ", basename(path))
 }
 
-IE_RELEASE_STATUSES <- c("provisional", "candidate", "accepted")
+IE_RELEASE_STATUSES <- c("provisional", "candidate", "accepted", "exploratory")
+# An evaluation -- an analysis kept outside the typing releases -- is an entry of its own
+# among the releases. It is exploratory, and nothing else is.
+IE_EVALUATION_KIND <- "evaluation"
+IE_EVALUATION_STATUS <- "exploratory"
 
 #' Read `<data_root>/manifest.json` and check it against the contract.
 #'
@@ -107,6 +111,14 @@ ie_release_read <- function(data_root, verify_hashes = FALSE) {
     }
     if (!(release$status %in% IE_RELEASE_STATUSES)) {
       .ie_release_stop("release '", key, "' has an unknown status: ", release$status)
+    }
+    kind <- release[["kind"]]
+    if (!is.null(kind) && !identical(kind, IE_EVALUATION_KIND)) {
+      .ie_release_stop("release '", key, "' has an unknown kind")
+    }
+    if (identical(kind, IE_EVALUATION_KIND) != identical(release$status, IE_EVALUATION_STATUS)) {
+      .ie_release_stop("release '", key, "': ", IE_EVALUATION_STATUS,
+                       " is the status of an evaluation, and its only one")
     }
   }
   tables <- display$tables
@@ -280,6 +292,10 @@ ie_release_info <- function(key) {
   info$key <- key
   info
 }
+
+#' TRUE when a release block is an evaluation's: an analysis kept outside the typing
+#' releases, named on a card in place of a release.
+ie_release_is_evaluation <- function(info) identical(info[["kind"]], IE_EVALUATION_KIND)
 
 #' The manifest entry of one table.
 ie_release_table_entry <- function(name) {

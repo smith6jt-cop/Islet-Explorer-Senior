@@ -143,6 +143,8 @@ release_status:
   provisional: {display: Provisional, note: "Its checks passed; nobody has accepted it."}
   candidate: {display: Candidate, note: "Its checks passed; nobody has accepted it."}
   accepted: {display: Accepted, note: "Accepted at its review gate."}
+  # The status of an evaluation, and only of one (docs/DISPLAY_DATASET.md, "Evaluations").
+  exploratory: {display: Exploratory, note: "An exploratory analysis kept outside the typing releases and computed on its own inputs. It is not a typing release."}
 
 # Every release label, declared once. `sets` are the label sets of the dataset manifest
 # (docs/DISPLAY_DATASET.md). `kind: qc` marks a recorded assignment state that is not a cell
@@ -260,10 +262,16 @@ labels:
   - {name: uncalled, display: Uncalled, color: "#7d8287", kind: qc, sets: [xe_call_state]}
   - {name: unavailable, display: Unavailable, color: "#d3d5d7", kind: qc, sets: [xe_call_state]}
   # --- Xenium: the tissue of a cell after the tissue-selection layer ---
-  - {name: pancreas, display: Pancreas, color: "#c98a3c", kind: qc, sets: [xe_tissue]}
-  - {name: pancreatic_lymph_node, display: Lymph node, color: "#3f7fa6", kind: qc, sets: [xe_tissue]}
+  - {name: pancreas, display: Pancreas, color: "#c98a3c", kind: qc, sets: [xe_tissue, xe_cluster_tissue]}
+  - {name: pancreatic_lymph_node, display: Lymph node, color: "#3f7fa6", kind: qc, sets: [xe_tissue, xe_cluster_tissue]}
   - {name: unassigned, display: In no tissue selection, color: "#aeb2b5", kind: qc, sets: [xe_tissue]}
   - {name: both_masks, display: In both tissue selections, color: "#62676c", kind: qc, sets: [xe_tissue]}
+  # --- spatial-cluster evaluations: where the cells of one clustering lie. Recorded
+  # compartments, not cell identities. A Xenium region's tissue (`xe_cluster_tissue`) is
+  # declared with the tissues above. ---
+  - {name: pancreas_context, display: Pancreas context, color: "#c98a3c", kind: qc, sets: [pc_cluster_compartment]}
+  - {name: dedicated_pln, display: "Lymph node, dedicated slide", color: "#3f7fa6", kind: qc, sets: [pc_cluster_compartment]}
+  - {name: pln, display: "Lymph node annotation on a pancreas slide", color: "#6aa0bf", kind: qc, sets: [pc_cluster_compartment]}
 
 # The levels a composition card offers, in order, and which label set each one reads.
 label_levels:
@@ -291,4 +299,6 @@ glossary:
   tissue_selection: "Tissue selection: a saved outline of pancreas or lymph node on a Xenium region. Every cell is kept; a cell in no selection is shown as in none. The selections are not a reviewed partition."
   typing_eligible: "Typing-eligible cell: a cell with a nucleus. A cell with no nucleus is in no denominator."
   donor_unit: "The donor is the unit of comparison. Cells and islets from one donor are not independent."
+  banksy: "BANKSY: an unsupervised method that groups cells by expression and neighbourhood. Its groups are spatial clusters, not cell types."
+  cluster_label: "Cluster number: a label local to one scan or region, one cluster group and one setting. The same number elsewhere is another cluster, and no cluster is a cell type."
   trajectory_reading: "Each donor's graph is fitted on that donor's islets alone, from their cell composition, starting at the donor's fitted islet with the lowest measured immune density. The ordering is a cross-sectional distance through islet compositions. Immune counts are part of the composition, so its association with density is descriptive. It does not show density rising over time, branching in time, or observed disease progression."

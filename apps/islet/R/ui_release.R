@@ -19,6 +19,14 @@ ie_release_text <- function(key) {
   paste0(info$modality, ": ", info$release_id, " · ", .ie_status_display(info$status))
 }
 
+#' The sentence beside a status. A release gives its own reason. An evaluation gets the
+#' domain file's sentence for what an evaluation is, then its own words about itself, quoted.
+.ie_release_note <- function(info) {
+  status <- domain_release_status(info$status)
+  if (!ie_release_is_evaluation(info)) return(info$status_note %||% status$note %||% "")
+  tagList(status$note %||% "", " In its own words: ", tags$q(info$status_note %||% ""))
+}
+
 #' The line at the top of a tab: each release its cards read, with its status sentence.
 ie_release_line <- function(keys) {
   if (!length(keys)) return(NULL)
@@ -26,15 +34,13 @@ ie_release_line <- function(keys) {
     class = "ie-release-line", role = "note",
     lapply(keys, function(key) {
       info <- ie_release_info(key)
-      status <- domain_release_status(info$status)
       div(
         class = "ie-release-line-item",
         tags$span(class = "ie-release-modality", info$modality),
         tags$span(class = "ie-release-id", info$release_id),
         tags$span(class = paste0("ie-release-status ie-release-status-", info$status),
                   .ie_status_display(info$status)),
-        tags$span(class = "ie-release-note",
-                  info$status_note %||% status$note %||% ""),
+        tags$span(class = "ie-release-note", .ie_release_note(info)),
         ie_status_stamp(info$status)
       )
     })
@@ -56,12 +62,15 @@ ie_release_csv_header <- function(card, ...) {
   info <- ie_release_info(card$release)
   release <- ie_release()
   layers <- vapply(info$layers %||% list(), function(layer) as.character(layer$name %||% ""), "")
+  # An evaluation is named as one: it is not a typing release.
+  evaluation <- ie_release_is_evaluation(info)
   c(
     paste0(card$title, " — one row per ", card$unit),
-    paste0("Release: ", info$release_id, " (", info$modality, ")"),
+    paste0(if (evaluation) "Evaluation: " else "Release: ", info$release_id, " (", info$modality, ")"),
     paste0("Status: ", .ie_status_display(info$status),
            if (nzchar(info$status_note %||% "")) paste0(" — ", info$status_note) else ""),
-    paste0("Release descriptor sha256: ", info$descriptor_sha256),
+    paste0(if (evaluation) "Evaluation receipt sha256: " else "Release descriptor sha256: ",
+           info$descriptor_sha256),
     if (length(layers)) paste0("Layers applied: ", paste(layers, collapse = "; ")),
     paste0("Display dataset: ", release$dataset_id),
     ...
@@ -148,11 +157,9 @@ ie_release_about_modal <- function() {
     lapply(names(release$releases), function(key) {
       info <- ie_release_info(key)
       descriptor <- ie_release_descriptor(key)
-      status <- domain_release_status(info$status)
       tagList(
         tags$h4(paste0(info$modality, " — ", info$release_id)),
-        tags$p(tags$strong(.ie_status_display(info$status)), ". ",
-               info$status_note %||% status$note %||% ""),
+        tags$p(tags$strong(.ie_status_display(info$status)), ". ", .ie_release_note(info)),
         if (!is.null(descriptor$method)) tags$p(tags$strong("Method, as the release records it: "),
                                                 as.character(descriptor$method)),
         .ie_about_counts(info$counts),

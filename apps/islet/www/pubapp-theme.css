@@ -129,6 +129,7 @@ html[data-theme="light"] .ie-card-title, html[data-theme="light"] h4 { color: #2
 html[data-theme] .ie-release-line { background: var(--color-accent-100); border-left-color: var(--color-accent); color: var(--color-text); }
 html[data-theme] .ie-release-note { color: var(--color-neutral-700); }
 html[data-theme] .ie-release-status-provisional, html[data-theme] .ie-release-status-candidate,
+html[data-theme] .ie-release-status-exploratory,
 html[data-theme] .ie-release-chip { color: var(--color-accent); }
 html[data-theme] .form-control, html[data-theme] .form-select, html[data-theme] select,
 html[data-theme] .selectize-input, html[data-theme] .selectize-dropdown {

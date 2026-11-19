@@ -7,7 +7,8 @@
 #   Rscript verify_release_data.R --root <data folder> [--mode core|full] [--domain-dir <folder>]
 #
 # It checks: the envelope the tools read; every table's sha256, row count and columns;
-# every descriptor and declared file; that every path is relative and inside the data
+# every descriptor and declared file; that an evaluation and only an evaluation is
+# exploratory; that every path is relative and inside the data
 # folder; that every label in display.label_sets is declared for that set in the domain
 # file named by display.domain; every viewer tile set (display.viewer.images): only tiles in
 # its folder, as many as its image's size gives, the recorded bytes; and that nothing
@@ -109,7 +110,11 @@ for (key in names(releases)) {
   release <- releases[[key]]
   what <- paste0("release ", key)
   if (!is_string(release$release_id)) fail(what, ": release_id missing")
-  if (!isTRUE(release$status %in% c("provisional", "candidate", "accepted"))) fail(what, ": status must be provisional, candidate or accepted")
+  if (!isTRUE(release$status %in% c("provisional", "candidate", "accepted", "exploratory"))) fail(what, ": status must be provisional, candidate, accepted or exploratory")
+  # An evaluation is an entry of its own among the releases: exploratory, and nothing else is.
+  kind <- release[["kind"]]
+  if (!is.null(kind) && !identical(kind, "evaluation")) fail(what, ": kind must be absent or evaluation")
+  if (identical(kind, "evaluation") != identical(release$status, "exploratory")) fail(what, ": exploratory is the status of an evaluation, and its only one")
   check_hash(release$descriptor, release$descriptor_sha256, what)
   if (is_string(release$descriptor)) listed <- c(listed, release$descriptor)
 }

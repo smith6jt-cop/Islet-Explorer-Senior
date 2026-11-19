@@ -85,6 +85,13 @@ fresh; edit_manifest 'm["schema_version"] = 2';                         expect_f
 fresh; edit_manifest 'm["git_commit"] = "abc"';                         expect_fail "commit" "git_commit must be 40 hex"
 fresh; edit_manifest 'm["expected_images"] = 2';                        expect_fail "image count" "expected_images is 2"
 fresh; edit_manifest 'd["releases"]["phenocycler"]["descriptor_sha256"] = "0"*64'; expect_fail "descriptor hash" "sha256 differs for about/phenocycler.json"
+# An evaluation is an entry of its own among the releases: exploratory, and nothing else is.
+fresh; edit_manifest 'd["releases"]["phenocycler"].update(kind="evaluation", status="exploratory")'
+out="$(verify)" || { echo "an exploratory evaluation failed: ${out}"; status=1; }
+fresh; edit_manifest 'd["releases"]["phenocycler"]["status"] = "exploratory"'; expect_fail "a release given an evaluation's status" "exploratory is the status of an evaluation"
+fresh; edit_manifest 'd["releases"]["phenocycler"]["kind"] = "evaluation"'; expect_fail "an evaluation given a release's status" "exploratory is the status of an evaluation"
+fresh; edit_manifest 'd["releases"]["phenocycler"]["kind"] = "study"';   expect_fail "unknown kind" "kind must be absent or evaluation"
+fresh; edit_manifest 'd["releases"]["phenocycler"]["status"] = "verified"'; expect_fail "unknown status" "status must be provisional, candidate, accepted or exploratory"
 fresh; edit_manifest 'd["domain"] = "../stub_domain.yml"';              expect_fail "domain path" "domain must be a bare YAML file name"
 fresh; rm "${work}/case/config/stub_domain.yml";                        expect_fail "domain file absent" "domain file not found"
 fresh; printf 'x' >> "${work}/case/data/images/range-probe.ome.tiff"
