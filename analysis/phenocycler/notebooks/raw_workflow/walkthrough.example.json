@@ -16,6 +16,7 @@
     "pancreas_annotations": "data/raw_walkthrough/inputs/pancreas_annotations",
     "typing_export_root": "data/raw_walkthrough/inputs/export",
     "typing_registry_log": "data/development/typing/subpanel/subpanel_log.json",
-    "donor_acquisition_runs": "data/donor_acquisition_runs.csv"
+    "donor_acquisition_runs": "data/donor_acquisition_runs.csv",
+    "pln_exports": "/data/XeniumPhenocyclerAI/IO60pLN/results/v3/export/cells"
   }
 }

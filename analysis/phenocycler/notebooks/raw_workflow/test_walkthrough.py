@@ -68,6 +68,17 @@ def test_a_run_refuses_changed_method_settings(tmp_path, monkeypatch):
                    method_overrides={"cell_qc_min_cell_solidity": 0.6})
     with pytest.raises(W.WalkthroughError, match="new run_root"):
         W.open_run(settings)
+    raw = json.loads(settings.read_text())
+    raw["method_overrides"] = {}
+    raw["sources"]["pln_exports"] = str(tmp_path)
+    settings.write_text(json.dumps(raw))
+    W.open_run(settings)  # a new source is added to the lock
+    assert "pln_exports" in json.loads((run.root / "run_settings.json").read_text())["sources"]
+    raw["sources"]["qupath_manifest"] = str(tmp_path / "other.json")
+    (tmp_path / "other.json").write_text("{}")
+    settings.write_text(json.dumps(raw))
+    with pytest.raises(W.WalkthroughError, match="new run_root"):
+        W.open_run(settings)
 
 
 def test_force_moves_outputs_aside_and_marks_later_steps_stale(tmp_path):
@@ -111,3 +122,54 @@ def test_exclusions_are_found_under_the_given_folder_and_checked(tmp_path):
     data.write_bytes(b"changed")
     with pytest.raises(W.WalkthroughError, match="sha256"):
         W._exclusion_paths(run)
+
+
+def test_the_pln_route_does_not_depend_on_the_pancreas_route(tmp_path):
+    assert W.dependents("ingest")[-1] == "embedding"
+    assert not {"pln_ingest", "pln_clusters", "pln_typing"} & set(W.dependents("inputs"))
+    assert W.dependents("pln_ingest") == ["pln_clusters", "pln_typing", "pln_embedding"]
+    run = W.Run(W.load_settings(write_settings(tmp_path / "s.json", tmp_path / "run")))
+    run.root.mkdir()
+    with pytest.raises(W.WalkthroughError, match="'pln_ingest' is not run"):
+        run.begin("pln_clusters")
+
+
+def test_pln_slides_and_selection_follow_the_node_table(tmp_path):
+    exports = tmp_path / "exports"
+    exports.mkdir()
+    settings = write_settings(tmp_path / "s.json", tmp_path / "run")
+    run = W.Run(W.load_settings(settings))
+    assert W.pln_slides(run) == {}  # no pln_exports source: no pLN view
+    with pytest.raises(W.ScopeError, match="no dedicated pLN slide"):
+        W.select(run, "all", "pLN")
+
+    raw = json.loads(settings.read_text())
+    raw["sources"]["pln_exports"] = str(exports)
+    settings.write_text(json.dumps(raw))
+    run = W.Run(W.load_settings(settings))
+    slides = W.pln_slides(run)
+    # 6539 and 6450 both have a recorded pLN slide; the file name comes from the roster.
+    assert set(slides) == {"6450", "6539"}
+    assert slides["6450"].parent == exports and slides["6450"].name.startswith("6450pLN")
+    assert W.select(run, "6450", "lymph node") == (["6450"], "pln")
+    assert W.select(run, "all", "Pancreas") == (["6450", "6539"], "pancreas")
+    with pytest.raises(W.ScopeError):
+        W.select(run, "6623", "pancreas")
+    assert not W.applies("pln", "pancreas", what="REDSEA")
+
+
+def test_pln_marker_scale_is_the_clusterings(tmp_path, monkeypatch):
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.DataFrame({"object_id": ["a", "b", "c", "d"],
+                          "qc_analysis_eligible": [True, True, True, False],
+                          "CD3e": [0.0, 1.0, 3.0, 50.0], "Nucleus__CD3e": [0.0] * 4,
+                          "DAPI": [1.0] * 4, "Nucleus__DAPI": [1.0] * 4})
+    monkeypatch.setattr(W, "pln_cells", lambda run, donor, columns=None: frame)
+    values = W.marker_values(None, "6450", "pln")
+    assert list(values.columns) == ["object_id", "CD3e"]  # DAPI is not a phenotype marker
+    assert list(values.object_id) == ["a", "b", "c"]  # an ineligible cell is not scaled
+    logged = np.log1p([0.0, 1.0, 3.0])
+    mad = np.median(np.abs(logged - np.median(logged))) * 1.4826
+    assert np.allclose(values.CD3e, np.clip((logged - np.median(logged)) / mad, -5, 10))
