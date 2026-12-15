@@ -361,7 +361,7 @@ def validate_release(data):
         raise FileNotFoundError(f"PhenoCycler release receipt missing at {receipt_file}")
     receipt = json.loads(receipt_file.read_text())
     if receipt["release_id"] != expected or "EpCAM" not in receipt["typing_excluded_markers"]:
-        raise ValueError(f"Select the {expected} bundle with PHENOCYCLER_DATA")
+        raise ValueError(f"Set DATASET_DIR to the {expected} bundle; got {data}")
     profile_labels = pd.read_parquet(data / "donor_counts.parquet", columns=["tissue", "level", "label"])
     profiles = profile_labels.loc[profile_labels.tissue.eq("Pancreas") &
                                   profile_labels.level.eq("macrophage_profile"), "label"]
