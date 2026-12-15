@@ -1,12 +1,18 @@
 # PhenoCycler single-cell analysis
 
+**Two ways in.** To start from the **raw QuPath exports** and run ingest, geometry QC, REDSEA,
+expression, normalization, candidate typing and an embedding yourself, step by step with plots,
+use the [raw-data walkthrough](notebooks/raw_workflow/README.md). To analyse a finished private
+release, use notebooks 01–07 as described below. The two do not share files: a walkthrough run is
+not a `DATASET_DIR`.
+
 ## Start here: run a notebook with the private IO60 data
 
 The Git repository gives you the notebooks, not the protein data. Ask your project data contact for the **complete private bundle** for the notebook you want to run. You do not need to rebuild it or check out another repository.
 
 | What you want to do | Notebook | Bundle |
 | --- | --- | --- |
-| Inspect pancreas measurement QC or browse cell identities and proteins | [01 · Quality control](notebooks/01_preprocessing.ipynb), [02 · Phenotyping](notebooks/02_phenotyping.ipynb) | November 13, `io60-phenocycler-20261113-no-epcam` |
+| Inspect pancreas measurement QC or browse cell identities and proteins | [01 · Processed-release QC](notebooks/01_preprocessing.ipynb), [02 · Phenotyping](notebooks/02_phenotyping.ipynb) | November 13, `io60-phenocycler-20261113-no-epcam` |
 | Compare spatial inflammation, disease groups, or pancreas versus pLN | [03 · Spatial analysis](notebooks/03_spatial_analysis.ipynb), [04 · Group comparisons](notebooks/04_group_comparisons.ipynb), [05 · Tissue comparisons](notebooks/05_tissue_comparisons.ipynb) | Same November 13 bundle |
 | Explore distribution-fitted pancreas or pLN calls, or fit per-donor pancreas islet trajectories | [06 · Fitted phenotyping](notebooks/06_distribution_fitted_phenotyping.ipynb), [07 · Islet trajectories](notebooks/07_islet_trajectories.ipynb) | November 16, `io60-phenocycler-fitted-20261116` |
 
@@ -52,7 +58,7 @@ Open [Cell type phenotyping and annotation](notebooks/02_phenotyping.ipynb) for 
 
 | Notebook | Analysis |
 | --- | --- |
-| [01 · Quality control](notebooks/01_preprocessing.ipynb) | Marker availability, missing measurements and mapped-cell coverage |
+| [01 · Processed-release QC](notebooks/01_preprocessing.ipynb) | Marker availability, missing measurements and mapped-cell coverage |
 | [02 · Phenotyping](notebooks/02_phenotyping.ipynb) | Cohort, group and donor signatures, hormone conflicts matched to named cells, and weak named-call support |
 | [03 · Spatial analysis](notebooks/03_spatial_analysis.ipynb) | Native section coordinates, cell neighborhoods and independently fitted donor islet trajectories with measured core and peri-islet immune cells per mm² on a shared scale |
 | [04 · Group comparisons](notebooks/04_group_comparisons.ipynb) | Donor subtype percentages, disease-group medians and individual donor points, with separate figures for low-frequency subtypes and dominant exocrine cells. Also includes disease-group signatures and a donor heatmap for a selected phenotype |
