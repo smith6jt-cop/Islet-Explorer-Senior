@@ -82,6 +82,10 @@ IE_DUCKDB_LIMITS <- list(threads = 2L, memory_limit = "1GB", max_temp_directory_
 #' The app's one DuckDB connection: in-memory, bounded, opened on first use.
 #' @export
 ie_duckdb_connect <- function() {
+  if (!requireNamespace("DBI", quietly = TRUE) || !requireNamespace("duckdb", quietly = TRUE)) {
+    stop("ie_duckdb_connect(): install the DBI and duckdb packages to read display-dataset tables",
+         call. = FALSE)
+  }
   con <- .ie_duckdb_state$con
   if (!is.null(con) && DBI::dbIsValid(con)) return(con)
   spill <- file.path(tempdir(), "duckdb-spill")
