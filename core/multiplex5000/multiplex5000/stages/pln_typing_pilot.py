@@ -208,6 +208,7 @@ def run(task: Task) -> dict:
         input_names=("protein_receipt", "normalization_receipt", "normalization_scales", "pln_panel", "pln_rules"),
         producer_paths=(Path(__file__), Path(protein_evidence.__file__), Path(protein_section.__file__)))
     return {"sections": len(sections), "protein_cells": total_cells,
+            "omitted_rule_constraints": [list(item) for item in source.omitted],
             "protein_cells_without_nucleus": no_nucleus,
             "protein_markers": len(threshold_rows),
             "protein_markers_with_cutoff": sum(row["cutoff"] is not None

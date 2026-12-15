@@ -340,7 +340,7 @@ realised as `apps/islet/CLAUDE.md`.
 |---|---|---|
 | `external/` (gitignored, 970 MB) | pinned checkouts UniFORM @ `7c33396d`, utag @ `056cb87e`, KINTSUGI @ `716d1eb`, plus `.venv-som` | load-bearing for three lanes; provisioning is plan Track E.1; index in `EXTERNAL_PACKAGES.md` |
 | `literature/external/` | DeepCellTypes figure repo @ `4a06e97`, `redseapy`, `RESTORE` | reference copies; none is an import path except the two files the dct lane reads |
-| `single_cell_analysis/SCVI_CODEX_v2.ipynb` | archival Junior-era scVI notebook, unexecuted | history; superseded by `scripts/senior/train_scvi_senior.py` |
+| `single_cell_analysis/SCVI_CODEX_v2.ipynb` | archival Junior-era scVI notebook, unexecuted | removed 2026-12-15 (kept in Git history); superseded by `scripts/senior/train_scvi_senior.py` |
 | `scripts/` (39 entries) | the app-build chain, viewer tools, legacy Junior scripts | Phase 2's split into `core/` and `analysis/` was never done; stays where it is until Phase 5 |
 | `core/phenocycler/scripts/{celltype,kintsugi,dct,xenium_celltype,restain,review,slurm,groovy}` | the development lanes and QuPath scripts | positioned by the plan (Tracks A–C); none writes a stage manifest |
 | `data/development/` (12 lane outputs, 25 GB) | the mutable review workspace named in root `CLAUDE.md` | stays; per-lane retention is each README's business |

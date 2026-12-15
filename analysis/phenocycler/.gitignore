@@ -1,3 +1,6 @@
 /scanpy/
 /rendered/
+/releases/
 .ipynb_checkpoints/
+/notebooks/raw_workflow/walkthrough.json
+/notebooks/raw_workflow/__pycache__/

@@ -1,33 +1,16 @@
 # Islet Explorer Senior
 
-For the current dynamic-typing and multimodal portability work, read
-`docs/PORTABILITY_REMEDIATION_USER_GUIDE.md` and
-`docs/evaluations/blocker_remediation_20261102/README.md`. The user subsequently
-authorized fixing blockers and checks; branch `fix/portability-blockers-20261102`
-contains the follow-up to baseline `610a6a1140427ebfd67b8bac86bbaa69b46ac739`.
-The current readiness and acquisition ledgers distinguish repaired implementation,
-completed candidates, unavailable evidence and scientific review.
-No registry approval, invented physical relationship or production activation is
-authorized by a computational pass.
-
-The original `docs/PORTABILITY_EVALUATION_USER_GUIDE.md` and
-`docs/evaluations/dynamic_portability_20261102/` describe the frozen evaluation,
-whose sole production-code addition was the KINTSUGI observation adapter. Preserve
-those historical scientific outputs, failures and source pins. New remediation
-evidence belongs under `outputs/blocker_remediation_20261102/`; parameter history
-is project-only, and automatic parameter application remains disabled. The
-same-slide batch coordinator preserves each pair's own receipts/review gate;
-serial MALDI remains spot/object evidence and never transfers cell identities.
-
-For the current Senior/CODEX/HPG coordination, read
-`docs/HANDOFF_2026-10-28_SENIOR_CODEX_COORDINATION.md` before changing typing,
-release, or Xenium-only analysis code.
+For the current consolidation state, read
+`docs/HANDOFF_2026-11-02_CONSOLIDATION_STATE.md` before changing typing,
+release, or Xenium-only analysis code. Read it with
+`docs/HANDOFF_2026-10-28_SENIOR_CODEX_COORDINATION.md` for ownership and the
+cross-repository exchange contract.
 
 ## Project scope
 
 Three related but separate systems in one repository:
 
-1. **`core/multiplex5000/`** — MultiPlex5000, the PhenoCycler source workflow, from QuPath exports
+1. **`core/multiplex5000/`** — *(frozen at `fd114ff`; new pipeline work goes to `smith6jt-cop/MultiPlex5000`, see `docs/HANDOFF_2026-11-23_MULTIPLEX5000_STANDALONE.md`)* MultiPlex5000, the PhenoCycler source workflow, from QuPath exports
    to one authoritative intensity per marker, plus the development lanes under `scripts/`. It was
    `core/phenocycler/` until 2026-10-20; see *The rename* below.
 2. **`analysis/xenium/`** — the Xenium 5K lane (absorbed 2026-08-28). Two-tier identity-core →
@@ -237,8 +220,15 @@ different cells, related to the neighbour's objects and the continuous signed di
 never to cells. Project `io60_maldi_serial`: Source Inventory with a MALDI inspection gate (the
 tracked `maldi_tissue_inspection.csv`; a Tissue_id is never parsed for its tissue or neighbour),
 MALDI Ingest (0 = not detected, kept; no normalization), then the Registration and Integration
-stages' `maldi_serial` route. IO60 donors only; 6426 and HPAP are out of cohort. The raw export is
-the site source `maldi_spots`; the repo-root `MALDI/` folder is gitignored. See
+stages' `maldi_serial` route. Only donors with PhenoCycler or Xenium data in the project are in scope (maintainer, 2026-11-03;
+`maldi_inventory.donors_with_data`); the HPAP sections are out of cohort. Tissue_id `6426_02_pln` is donor 6436's
+section -- there is no donor 6426 in the project (maintainer, 2026-11-03;
+`maldi.TISSUE_DONOR_CORRECTIONS`) -- so the IO60 MALDI set is 33 sections of 18 donors. The raw export is
+the site source `maldi_spots`; the repo-root `MALDI/` folder is gitignored. The CRO N-glycan report
+there (2026-07-09) covers the same acquisition but a different glycan table (49 columns, not our
+38, the shared ones peak-picked slightly differently) and labels 13 sections differently; only its
+composition rules (feature descriptions) and its 50 µm resolution finding (spot cover fractions)
+were taken — not its normalization, batch correction or classifier. See
 `core/multiplex5000/docs/INTEGRATION.md` and `docs/PLAN_2026-10-31_MALDI_SEQUENTIAL.md`.
 
 The legacy `multiplex5000.pipeline` API stops after `expression`. `controls`, `calibrate`, `type` and assignment export

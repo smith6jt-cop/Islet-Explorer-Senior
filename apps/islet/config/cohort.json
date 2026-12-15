@@ -1,6 +1,6 @@
 {
   "spec_version": 1,
-  "generated_at": "2026-11-16T19:54:50+00:00",
+  "generated_at": "2026-11-19T19:41:43+00:00",
   "sources": {
     "candidate_donors": "core/multiplex5000/cohort-spec.json",
     "exclusion_authority": "core/multiplex5000/multiplex5000/cohort.py"
