@@ -21,7 +21,10 @@ import pyarrow as pa
 from . import evaluation
 from .built import Built, BuiltTable
 from .donors import read_statuses
-from .sources import ExportError, Extras, PinnedSource, excluded_on_platform
+from .sources import ExportError, Extras, PinnedSource, core_package, excluded_on_platform
+
+core_package()
+from multiplex5000.integration.tissues import LYMPH_NODE, PANCREAS  # noqa: E402
 
 MODALITY = "Xenium"
 PLATFORM = "xenium"               # the spelling multiplex5000.cohort.excluded_on takes
@@ -38,7 +41,7 @@ TABLE = "xe_spatial_clusters"
 LABEL_SET = "xe_cluster_tissue"
 UNIT = "region x setting"
 #: total -> the tissue (as the evaluation spells it) whose regions it counts.
-TISSUE_TOTALS = {"pancreas_regions": "pancreas", "lymph_node_regions": "pancreatic_lymph_node"}
+TISSUE_TOTALS = {"pancreas_regions": PANCREAS, "lymph_node_regions": LYMPH_NODE}
 #: total -> where the final receipt records it.
 RECEIPT_TOTALS = {"regions": ("native_units",), "pancreas_regions": ("pancreas_regions",),
                   "lymph_node_regions": ("pln_regions",), "cells": ("totals", "native_cells"),

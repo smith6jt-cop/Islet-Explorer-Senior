@@ -31,7 +31,11 @@ import pyarrow.parquet as pq
 
 from .built import Built, BuiltTable
 from .donors import read_statuses
-from .sources import ExportError, Extras, Layer, PinnedSource, SourceSpec, excluded_on_platform
+from .sources import (ExportError, Extras, Layer, PinnedSource, SourceSpec, core_package,
+                      excluded_on_platform)
+
+core_package()
+from multiplex5000.integration.tissues import LYMPH_NODE, PANCREAS  # noqa: E402
 
 MODALITY = "Xenium"
 PLATFORM = "xenium"               # the spelling multiplex5000.cohort.excluded_on takes
@@ -50,11 +54,11 @@ DECISIONS_PIN = "decisions.json"
 DECISIONS_POLICY = "analysis_policy.json"
 MEMBERSHIP = "memberships/{unit}.parquet"
 #: membership column -> the tissue a selected cell is given, spelled as the release spells it.
-MASK_COLUMNS = (("pancreas_selected", "pancreas"), ("pln_selected", "pancreatic_lymph_node"))
+MASK_COLUMNS = (("pancreas_selected", PANCREAS), ("pln_selected", LYMPH_NODE))
 UNASSIGNED, BOTH = "unassigned", "both_masks"
 TISSUE_ORDER = (*(tissue for _, tissue in MASK_COLUMNS), UNASSIGNED, BOTH)
 #: tissue an acquisition was typed as -> the short name in its label set.
-TISSUE_SET = {"pancreas": "pancreas", "pancreatic_lymph_node": "pln"}
+TISSUE_SET = {PANCREAS: PANCREAS, LYMPH_NODE: "pln"}
 
 MEASURED, UNAVAILABLE = "measured", "unavailable"
 APPLIED = "applied"
