@@ -1,0 +1,21 @@
+{
+  "run_root": "data/raw_walkthrough/runs/run-01",
+  "donors": ["6450", "6539"],
+  "review_donor": "6450",
+  "jobs": 2,
+  "seed": 0,
+  "gpu": {"enabled": false, "device": 0},
+  "method_overrides": {},
+  "sources": {
+    "qupath_manifest": "core/phenocycler/data/qupath_manifest_v3.json",
+    "analysis_exclusions": "data/raw_walkthrough/inputs/pancreas_analysis_assignments_single_exclusions_20261005",
+    "uniform_checkout": "external/UniFORM",
+    "normalization_references": "data/raw_walkthrough/inputs/normalization/shifts.json",
+    "normalization_usability": "data/raw_walkthrough/inputs/normalization/marker_donor_usability.parquet",
+    "pln_blocks": "data/raw_walkthrough/inputs/pln_blocks.csv",
+    "pancreas_annotations": "data/raw_walkthrough/inputs/pancreas_annotations",
+    "typing_export_root": "data/raw_walkthrough/inputs/export",
+    "typing_registry_log": "data/development/typing/subpanel/subpanel_log.json",
+    "donor_acquisition_runs": "data/donor_acquisition_runs.csv"
+  }
+}
