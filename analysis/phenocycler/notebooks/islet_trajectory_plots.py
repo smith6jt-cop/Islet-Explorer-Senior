@@ -112,12 +112,21 @@ def plot_donor_trajectory(inputs, donor_id):
     return fig
 
 
-def plot_trajectory_atlas(inputs):
+def plot_trajectory_atlas(inputs, donors=None, title=None):
+    """One compact panel per donor's fitted graph; ``donors`` limits the panels (default all)."""
     points, _, _, norm = inputs
     roster = points[["disease","donor"]].drop_duplicates().assign(
         order=lambda d:d.disease.map({g:i for i,g in enumerate(GROUP_ORDER)}),
         donor_number=lambda d:d.donor.astype(int)).sort_values(["order","donor_number"])
-    fig, axes = plt.subplots(int(np.ceil(len(roster)/5)),5,figsize=(13.8,12.8),squeeze=False,layout="constrained")
+    if donors is not None:
+        wanted = [str(d) for d in donors]
+        missing = sorted(set(wanted).difference(roster.donor))
+        if missing:
+            raise KeyError(f"No islet trajectory for donor(s) {', '.join(missing)}")
+        roster = roster.loc[roster.donor.isin(wanted)]
+    columns = min(5, len(roster))
+    rows = int(np.ceil(len(roster)/columns))
+    fig, axes = plt.subplots(rows,columns,figsize=(2.76*columns,2.3*rows+1.3),squeeze=False,layout="constrained")
     for ax, row in zip(axes.flat,roster.itertuples()):
         data,fitted=_graph(ax,inputs,row.donor,compact=True)
         ax.set_title(f"{row.donor} · {row.disease}   ({len(fitted):,}/{len(data):,})",fontsize=9)
@@ -128,5 +137,5 @@ def plot_trajectory_atlas(inputs):
     ticks=[t for t in (0,1000,5000,10000) if t<=norm.vmax]
     cbar.set_ticks(ticks,labels=[f"{v:,}" for v in ticks])
     cbar.set_label("Combined immune density (cells/mm²)")
-    fig.suptitle("Independently fitted donor islet trajectories\nStar = low-inflammation root  ·  Lines = PAGA tree  ·  Fitted / native islets",fontsize=14)
+    fig.suptitle((title or "Independently fitted donor islet trajectories") + "\nStar = low-inflammation root  ·  Lines = PAGA tree  ·  Fitted / native islets",fontsize=14)
     return fig

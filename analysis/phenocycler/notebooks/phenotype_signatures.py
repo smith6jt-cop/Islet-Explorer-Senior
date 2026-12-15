@@ -115,6 +115,31 @@ def hierarchy_tables(counts, evidence=None, level="subtype"):
     return counts, evidence
 
 
+def _donor_list(donor=None, donors=None):
+    """One donor (``donor``) or several (``donors``) as text IDs, or None for no donor filter."""
+    if donor is not None and donors is not None:
+        raise ValueError("Pass donor or donors, not both")
+    if donor is not None:
+        return [str(donor)]
+    if donors is not None:
+        return [str(d) for d in donors]
+    return None
+
+
+def _in_scope(frame, *, disease=None, donors=None):
+    if disease is not None:
+        frame = frame.loc[frame.disease.eq(disease)]
+    if donors is not None:
+        frame = frame.loc[frame.donor.astype(str).isin(donors)]
+    return frame
+
+
+def _scope_title(disease, donors, total):
+    if donors is not None and len(donors) == 1:
+        return f"Donor {donors[0]}"
+    return f"{disease or ('Selected donors' if donors is not None else 'Cohort')} · {total} donors"
+
+
 def _profile_support(scope):
     return scope.groupby("label", observed=True).agg(
         cells=("cells", lambda s: s.sum(min_count=1)), contributing=("cells", lambda s: s.gt(0).sum()),
@@ -122,22 +147,24 @@ def _profile_support(scope):
 
 
 def measured_profiles(counts, evidence, *, tissue="Pancreas", level="subtype", disease=None,
-                      donor=None, weighting="donors"):
-    """Return phenotype support and exact donor/cell denominators for every displayed measurement."""
+                      donor=None, donors=None, weighting="donors"):
+    """Return phenotype support and exact donor/cell denominators for every displayed measurement.
+
+    ``donor`` selects one section and ``donors`` a list; one section uses every assessable
+    label, several use only labels comparable across sections.
+    """
     if weighting not in ("donors", "cells"):
         raise ValueError("Choose weighting='donors' or 'cells'.")
     if level == "subtype":
         counts, evidence = hierarchy_tables(counts, evidence)
-    scope = counts.loc[counts.tissue.eq(tissue) & counts.level.eq(level)].copy()
-    if disease is not None:
-        scope = scope.loc[scope.disease.eq(disease)]
-    if donor is not None:
-        scope = scope.loc[scope.donor.astype(str).eq(str(donor))]
+    donors = _donor_list(donor, donors)
+    scope = _in_scope(counts.loc[counts.tissue.eq(tissue) & counts.level.eq(level)].copy(),
+                      disease=disease, donors=donors)
     if scope.empty:
         raise ValueError(f"No {tissue} section in the selected scope")
     keys = ["tissue", "level", "donor", "disease", "label"]
     frame = evidence.merge(scope[keys + ["assessable","comparable"]], on=keys, validate="many_to_one")
-    eligible = "assessable" if donor is not None else "comparable"
+    eligible = "assessable" if scope.donor.nunique() == 1 and donors is not None else "comparable"
     frame = frame.loc[frame[eligible] & frame.n_measured.gt(0)].copy()
     scope.loc[~scope[eligible], "cells"] = np.nan
     support = _profile_support(scope)
@@ -238,25 +265,24 @@ def draw_matrix(values, labels, markers, row_text, *, title, measure, tissue, sc
 
 
 def show_profiles(counts,evidence,*,tissue="Pancreas",level="subtype",disease=None,donor=None,
-                  weighting="donors",measures=("dotplot","heatmap"),coverage=None):
+                  donors=None,weighting="donors",measures=("dotplot","heatmap"),coverage=None):
     """Plot biological and QC rows separately within exact donor assay panels."""
     if coverage is None:
         coverage = donor_marker_coverage(counts, evidence, tissue=tissue)
     counts, evidence = hierarchy_tables(counts, evidence, level)
+    donors = _donor_list(donor, donors)
     support, values, total = measured_profiles(counts, evidence, tissue=tissue, level=level,
-                                               disease=disease, donor=donor, weighting=weighting)
-    section = counts.loc[counts.tissue.eq(tissue) & counts.level.eq(level)].copy()
-    if disease is not None:
-        section = section.loc[section.disease.eq(disease)]
-    if donor is not None:
-        section = section.loc[section.donor.astype(str).eq(str(donor))]
-    eligible = section["assessable" if donor is not None else "comparable"]
+                                               disease=disease, donors=donors, weighting=weighting)
+    section = _in_scope(counts.loc[counts.tissue.eq(tissue) & counts.level.eq(level)].copy(),
+                        disease=disease, donors=donors)
+    single = donors is not None and section.donor.nunique() == 1
+    eligible = section["assessable" if single else "comparable"]
     section.loc[~eligible, "cells"] = np.nan
     selected = set(section.donor.astype(str))
     markers = MACROPHAGE if tissue == "Pancreas" and level == "macrophage_profile" else list(coverage.columns)
     panels = marker_panels(coverage, markers, selected)
-    scope = f"Donor {donor}" if donor is not None else f"{disease or 'Cohort'} · {total} donors"
-    unit = "Single section" if donor is not None else ("Equal donor weight" if weighting=="donors" else "Pooled cells")
+    scope = _scope_title(disease, donors, total)
+    unit = "Single section" if single else ("Equal donor weight" if weighting=="donors" else "Pooled cells")
     row_panels = category_panels(names_in_order(support.index, tissue), tissue)
 
     paired_heatmaps = "heatmap" in measures and all(rows for _, rows in row_panels)
@@ -273,7 +299,7 @@ def show_profiles(counts,evidence,*,tissue="Pancreas",level="subtype",disease=No
             for row in rows:
                 item = counts_here.loc[row]
                 n = f"{int(item.cells):,} eligible cells" if pd.notna(item.cells) else "unassessable"
-                if donor is None:
+                if not single:
                     n += f", {int(item.contributing) if pd.notna(item.contributing) else 0}/{len(carriers)} donors"
                 captions.append(f"{subtype_display_name(row)}  ·  {n}")
             for measure in measures:
@@ -290,12 +316,13 @@ def show_profiles(counts,evidence,*,tissue="Pancreas",level="subtype",disease=No
     return result
 
 
-def donor_heatmap(counts,evidence,*,tissue,level,label,markers,coverage=None):
-    """Compare a phenotype across donors on each panel shared by those sections."""
+def donor_heatmap(counts,evidence,*,tissue,level,label,markers,coverage=None,donors=None):
+    """Compare a phenotype across donors (all, or ``donors``) on each panel shared by those sections."""
     if coverage is None:
         coverage = donor_marker_coverage(counts, evidence, tissue=tissue)
     counts, evidence = hierarchy_tables(counts, evidence, level)
-    sections = counts.loc[(counts.tissue==tissue)&(counts.level==level)&(counts.label==label)].copy()
+    sections = _in_scope(counts.loc[(counts.tissue==tissue)&(counts.level==level)&(counts.label==label)].copy(),
+                         donors=_donor_list(donors=donors))
     if sections.empty:
         raise ValueError(f"No {label} label at {level} in {tissue}")
     sections["group_order"] = sections.disease.map({"ND":0,"AAb+":1,"T1D":2})
@@ -328,7 +355,7 @@ def donor_heatmap(counts,evidence,*,tissue,level,label,markers,coverage=None):
     return result
 
 
-def conflict_summary(data,counts,*,disease=None,donor=None):
+def conflict_summary(data,counts,*,disease=None,donor=None,donors=None):
     q=pd.read_parquet(Path(data)/"endocrine_conflict_qc.parquet")
     q["donor"]=q.donor.astype(str)
     if q.object_id.duplicated().any():
@@ -337,10 +364,8 @@ def conflict_summary(data,counts,*,disease=None,donor=None):
     if "final_class" in q:
         q=q.loc[q.final_class.eq(AMBIGUOUS)]
     census=counts.loc[counts.tissue.eq("Pancreas") & counts.level.eq("primary") & counts.label.eq(AMBIGUOUS)]
-    if disease is not None:
-        q=q.loc[q.disease.eq(disease)];census=census.loc[census.disease.eq(disease)]
-    if donor is not None:
-        q=q.loc[q.donor.eq(str(donor))];census=census.loc[census.donor.eq(str(donor))]
+    donors=_donor_list(donor,donors)
+    q=_in_scope(q,disease=disease,donors=donors);census=_in_scope(census,disease=disease,donors=donors)
     observed=q.groupby("donor",observed=True).size().reindex(census.donor,fill_value=0)
     np.testing.assert_array_equal(observed.to_numpy(),census.cells.fillna(0).to_numpy())
     q["competing hormones"] = q.a_marker.astype("string").fillna("unknown") + " / " + q.b_marker.astype("string").fillna("unknown")
@@ -478,13 +503,9 @@ def endocrine_evidence(data,counts):
     return pairs,pd.DataFrame(qc)
 
 
-def matched_hormones(pairs,*,disease=None,donor=None):
+def matched_hormones(pairs,*,disease=None,donor=None,donors=None):
     """For each pair and contender, use the identical measured donor set for both populations."""
-    use = pairs.copy()
-    if disease is not None:
-        use = use.loc[use.disease.eq(disease)]
-    if donor is not None:
-        use = use.loc[use.donor.eq(str(donor))]
+    use = _in_scope(pairs.copy(), disease=disease, donors=_donor_list(donor, donors))
     if use.empty:
         return pd.DataFrame()
     keys = ["pair","hormone","donor"]
@@ -541,11 +562,8 @@ def summarize_neighbors(frame, keys):
     return summary
 
 
-def plot_matched_hormones(matched, *, scope, weighting="donors"):
-    """Each dot is one independently matched pair/contender/arm, with exact measured support."""
-    if matched.empty:
-        print(f"{scope} · no retained pair")
-        return
+def matched_values(matched, weighting="donors"):
+    """Return (values, rows, markers, captions, unit) for matched-hormone comparisons."""
     if weighting not in ("donors","cells"):
         raise ValueError("Choose 'donors' or 'cells'")
     mean_col, pct_col = (("equal_donor_mean_scaled","equal_donor_positive_pct") if weighting=="donors"
@@ -578,6 +596,15 @@ def plot_matched_hormones(matched, *, scope, weighting="donors"):
             captions.append(f"{label}  ·  {support}")
     values = pd.DataFrame(records).set_index(["label", "marker"])
     unit = "Equal donor weight" if weighting == "donors" else "Pooled measured cells"
+    return values, rows, markers, captions, unit
+
+
+def plot_matched_hormones(matched, *, scope, weighting="donors"):
+    """Each dot is one independently matched pair/contender/arm, with exact measured support."""
+    if matched.empty:
+        print(f"{scope} · no retained pair")
+        return
+    values, rows, markers, captions, unit = matched_values(matched, weighting)
     draw_matrix(values, rows, markers, captions, title=f"{scope} · Matched endocrine comparisons",
                 measure="dotplot", tissue="Pancreas", applicable_only=True,
                 scope_note=f"{unit}  |  Blank = outside comparison; × = no matched measurement")

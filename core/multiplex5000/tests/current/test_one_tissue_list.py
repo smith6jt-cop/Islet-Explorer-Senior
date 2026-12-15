@@ -39,6 +39,11 @@ SAMESLIDE = ("the HPG same-slide lane's own labels, which its outputs carry; cha
 KEPT = {
     ("analysis/phenocycler/notebooks/phenotype_categories.py", "QC_LABELS"):
         "Keys route notebook display labels to tissue-specific QC categories.",
+    ("analysis/phenocycler/notebooks/scope.py", "_SPELLINGS"):
+        "The notebooks' tissue selector reads the bundles' own spellings and runs without "
+        "multiplex5000.",
+    ("analysis/phenocycler/notebooks/scope.py", "_RELEASE_LABELS"):
+        "How the release tables spell each tissue; the notebooks run without multiplex5000.",
     ("analysis/xenium/scripts/benchmark/bench_common.py", "SAMPLE_TISSUE"): XENIUM,
     ("analysis/xenium/scripts/refresh_broad_umap.py", "DEFAULT_TISSUE"): XENIUM,
     ("analysis/xenium/scripts/render_stage02_phenotyping.py", "DEFAULT_TISSUE"): XENIUM,

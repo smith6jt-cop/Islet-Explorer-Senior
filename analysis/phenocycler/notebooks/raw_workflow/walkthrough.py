@@ -1,10 +1,18 @@
 """Shared setup for the raw QuPath -> candidate typing walkthrough notebooks.
 
-The notebooks call MultiPlex5000's own stage code one step at a time, so every value they show
-was made by the same functions Stage 03 (ingest, geometry QC, REDSEA, expression), Stage 05
-(UniFORM normalization) and the Stage 06 pancreas typing runner use. This module only
-orchestrates: it isolates a scratch run, records what each step read and wrote, and refuses to
-mix outputs made under different settings. It contains no measurement or typing rule.
+The notebooks call MultiPlex5000's own code one step at a time, so every value they show was
+made by the same functions the producers use. Each tissue has its own declared route:
+
+* **pancreas slides**: Stage 03 (ingest, geometry QC, REDSEA, expression), Stage 05 (UniFORM
+  normalization) and the Stage 06 pancreas typing runner;
+* **dedicated pLN slides**: ``scripts/pln/ingest_pln_cells.py`` (ingest and geometry
+  eligibility), ``scripts/pln/cluster_pln.py`` (per-section clusters) and
+  ``scripts/typing/build_pln_immune_pheno.py`` (the declared pLN x PhenoCycler typing).
+
+This module only orchestrates: it isolates a scratch run, records what each step read and
+wrote, and refuses to mix outputs made under different settings. It contains no measurement or
+typing rule. Every view function takes ``donors=`` (one donor, a list or ``"all"``) and
+``tissue=`` (``"pancreas"`` or ``"pln"``); a choice only selects what is shown.
 
 A run lives under one ``run_root`` that nothing else writes to::
 
@@ -16,7 +24,9 @@ A run lives under one ``run_root`` that nothing else writes to::
       data/                    cells, geometry_qc, redsea, expression, availability (Stage 03)
       normalization/           scales.csv, shifts.json, aligned/ (Stage 05)
       typing/                  geometry/, scale, pancreas/ (Stage 06 runner)
-      embedding/               the expression-only UMAP sample
+      embedding/               the pancreas expression-only UMAP sample
+      pln/                     exports/, cells_pln/, clusters/, pheno/ (the pLN route)
+      embedding_pln/           the pLN expression-only UMAP sample
       superseded/              outputs moved aside by ``force=True``
 
 Changing a method setting needs a new ``run_root``; ``compare_*`` helpers then compare the two
@@ -43,9 +53,26 @@ REPO = HERE.parents[3]
 PACKAGE_ROOT = REPO / "core" / "multiplex5000"
 CONFIG_INI = PACKAGE_ROOT / "config.ini"
 TYPING_SCRIPTS = PACKAGE_ROOT / "scripts" / "typing"
+PLN_SCRIPTS = PACKAGE_ROOT / "scripts" / "pln"
+#: Which donor each dedicated pLN slide belongs to (hand-recorded), and each slide's export name.
+PLN_NODES = REPO / "core" / "phenocycler" / "data" / "integration" / "pln_node_annotations.csv"
+PLN_EXPORT_ROSTER = PACKAGE_ROOT / "sites" / "pln_qupath_exports_v3.csv"
+
+sys.path.insert(0, str(HERE.parent))
+import scope  # noqa: E402  (analysis/phenocycler/notebooks/scope.py)
+
+ScopeError = scope.ScopeError
 
 STEPS = ("inputs", "ingest", "geometry_qc", "redsea", "expression", "normalization",
-         "typing", "embedding")
+         "typing", "embedding", "pln_ingest", "pln_clusters", "pln_typing", "pln_embedding")
+#: What each step needs finished first. The pLN route does not read the pancreas route.
+DEPENDS = {
+    "inputs": (), "ingest": ("inputs",), "geometry_qc": ("ingest",),
+    "redsea": ("geometry_qc",), "expression": ("redsea",), "normalization": ("expression",),
+    "typing": ("normalization",), "embedding": ("typing",),
+    "pln_ingest": (), "pln_clusters": ("pln_ingest",), "pln_typing": ("pln_clusters",),
+    "pln_embedding": ("pln_typing",),
+}
 STEP_OUTPUTS = {
     "inputs": ("inputs",),
     "ingest": ("data/cells", "data/panel_availability.json", "data/ingest_rejects.parquet"),
@@ -56,6 +83,11 @@ STEP_OUTPUTS = {
     "normalization": ("normalization",),
     "typing": ("typing",),
     "embedding": ("embedding",),
+    "pln_ingest": ("pln/exports", "pln/cells_pln", "pln/cells_pln_ingest_report.json",
+                   "pln/tmp"),
+    "pln_clusters": ("pln/clusters",),
+    "pln_typing": ("pln/pheno",),
+    "pln_embedding": ("embedding_pln",),
 }
 
 #: Sources each step reads, as named in the settings file.
@@ -65,8 +97,9 @@ SOURCES_BY_STEP = {
     "normalization": ("uniform_checkout", "normalization_references", "pln_blocks",
                       "pancreas_annotations"),
     "typing": ("typing_export_root", "typing_registry_log", "donor_acquisition_runs"),
+    "pln_ingest": ("pln_exports",),
 }
-OPTIONAL_SOURCES = ("normalization_usability",)
+OPTIONAL_SOURCES = ("normalization_usability", "pln_exports")
 
 #: Method settings a run may change, by ``PipelineConfig`` attribute, and the first step they
 #: affect. Anything not listed (nucleus admission, cohort exclusion, REDSEA's mass-conserving
@@ -94,6 +127,19 @@ ADJUSTABLE = {
 
 class WalkthroughError(RuntimeError):
     """A setting, input or earlier step does not allow this step to run."""
+
+
+def dependents(step: str) -> list[str]:
+    """Every step that reads ``step``'s outputs, directly or through another step."""
+    found: list[str] = []
+    frontier = [step]
+    while frontier:
+        current = frontier.pop()
+        for name in STEPS:
+            if current in DEPENDS[name] and name not in found:
+                found.append(name)
+                frontier.append(name)
+    return [s for s in STEPS if s in found]
 
 
 def _now() -> str:
@@ -254,8 +300,8 @@ class Run:
 
     def begin(self, step: str, *, force: bool = False) -> bool:
         """True if the step should run now. A finished step is skipped unless ``force``; forcing
-        moves its outputs aside and marks every later step stale."""
-        self.require(*STEPS[:STEPS.index(step)])
+        moves its outputs aside and marks every step that depends on it stale."""
+        self.require(*DEPENDS[step])
         for name in SOURCES_BY_STEP.get(step, ()):
             self.source(name)
         if self.done(step) and not force:
@@ -271,7 +317,7 @@ class Run:
                 shutil.move(str(target), str(aside))
         ledger = self.ledger()
         ledger[step] = {"state": "running", "started": _now()}
-        for later in STEPS[STEPS.index(step) + 1:]:
+        for later in dependents(step):
             if ledger.get(later, {}).get("state") == "complete":
                 ledger[later] = {**ledger[later], "state": "stale",
                                  "note": f"{step} was rerun after it"}
@@ -357,6 +403,16 @@ def open_run(settings_file: Path | str) -> Run:
     record = settings.record()
     if lock.is_file():
         recorded = json.loads(lock.read_text())
+        # A source the run did not have (the pLN exports, say) changes no finished step: it is
+        # added to the lock. Changing or removing a recorded source is a different run.
+        old_sources, new_sources = recorded.get("sources", {}), record["sources"]
+        if (all(new_sources.get(k) == v for k, v in old_sources.items())
+                and {**recorded, "sources": new_sources} == record
+                and new_sources != old_sources):
+            print("Adding to this run's sources: "
+                  + ", ".join(sorted(set(new_sources) - set(old_sources))))
+            recorded = record
+            lock.write_text(json.dumps(record, indent=2) + "\n")
         if recorded != record:
             changed = sorted(k for k in set(record) | set(recorded)
                              if record.get(k) != recorded.get(k))
@@ -383,6 +439,60 @@ def open_run(settings_file: Path | str) -> Run:
                                f"{PACKAGE_ROOT}. Install it with: python -m pip install -e "
                                "core/multiplex5000")
     return run
+
+
+# --------------------------------------------------------------- donor and tissue choices ----
+def pln_slides(run: Run) -> dict[str, Path]:
+    """Each run donor's dedicated pLN slide export, from the hand-recorded node table and the
+    export roster. Empty when the settings name no ``pln_exports`` folder."""
+    folder = run.settings.sources.get("pln_exports")
+    if folder is None:
+        return {}
+    nodes = pd.read_csv(PLN_NODES, comment="#", dtype=str)
+    roster = pd.read_csv(PLN_EXPORT_ROSTER, dtype=str)
+    export = dict(zip(roster["image_file"], roster["source_path"]))
+    found = {row.donor_id: Path(folder) / export[row.image_file]
+             for row in nodes.itertuples()
+             if row.image_file in export and str(row.excluded).strip().lower() != "true"}
+    return {d: found[d] for d in run.settings.donors if d in found}
+
+
+def available(run: Run, tissue: str = "pancreas") -> list[str]:
+    """The run's donors that have data for ``tissue``: every run donor for the pancreas slides;
+    for pLN, the donors pLN ingest wrote (before it runs, those with a dedicated slide)."""
+    if scope.tissue(tissue) == scope.PANCREAS:
+        return list(run.settings.donors)
+    root = run.root / "pln" / "cells_pln"
+    if run.done("pln_ingest") and root.is_dir():
+        written = {p.name.split("=", 1)[1] for p in root.glob("donor_id=*")}
+        return [d for d in run.settings.donors if d in written]
+    return list(pln_slides(run))
+
+
+def select(run: Run, donors="all", tissue: str = "pancreas") -> tuple[list[str], str]:
+    """Resolve a view's ``donors`` (one, a list or ``"all"``) and ``tissue`` against this run."""
+    name = scope.tissue(tissue)
+    pool = available(run, name)
+    if not pool:
+        raise ScopeError("this run has no dedicated pLN slide: add a pln_exports source to the "
+                         "settings file, or choose donors that have one" if name == scope.PLN
+                         else "this run has no donors")
+    return scope.donors(donors, pool), name
+
+
+def title(run: Run, chosen: list[str], tissue: str) -> str:
+    return scope.describe(chosen, available(run, tissue), tissue_name=tissue)
+
+
+def applies(tissue: str, *supported: str, what: str) -> bool:
+    """True if ``what`` exists for ``tissue``; otherwise print why and return False, so a
+    notebook runs top to bottom for either tissue."""
+    try:
+        scope.require_tissue(tissue, supported, what)
+        return True
+    except ScopeError as err:
+        print(f"Skipped: {err}.")
+        return False
 
 
 # --------------------------------------------------------------------- step 0: raw inputs ----
@@ -417,10 +527,26 @@ def prepare_inputs(run: Run, *, force: bool = False) -> pd.DataFrame:
     return raw_file_table(run)
 
 
-def raw_file_table(run: Run) -> pd.DataFrame:
-    """Each raw file of each donor: present, recorded size and size on disk."""
+def raw_file_table(run: Run, donors="all", tissue: str = "pancreas") -> pd.DataFrame:
+    """Each raw file of each selected donor: present, and (pancreas) the size the manifest
+    recorded. The dedicated pLN slides are read from their v3 per-slide exports."""
+    chosen, tissue = select(run, donors, tissue)
     rows = []
-    for donor, image in run.images().items():
+    if tissue == scope.PLN:
+        slides = pln_slides(run)
+        for donor in chosen:
+            path = slides[donor]
+            rows.append({"donor": donor, "file": "measurements (cells, pLN slide)",
+                         "path": path.name, "present": path.exists(),
+                         "GB": round(path.stat().st_size / 1e9, 2) if path.exists() else None})
+        table = pd.DataFrame(rows)
+        if not table["present"].all():
+            raise WalkthroughError("pLN slide exports missing:\n"
+                                   + table.loc[~table.present].to_string(index=False))
+        return table
+    images = run.images()
+    for donor in chosen:
+        image = images[donor]
         files = {"measurements (cells)": image.measurement_csv,
                  "measurements (context)": image.measurement_context,
                  "cell + nucleus outlines": image.cell_geojson, "image (qptiff)": image.qptiff}
@@ -441,11 +567,20 @@ def raw_file_table(run: Run) -> pd.DataFrame:
     return table
 
 
-def raw_cells(run: Run, donor: str, columns: list[str]) -> pd.DataFrame:
+def _raw_path(run: Run, donor: str, tissue: str) -> Path:
+    if scope.tissue(tissue) == scope.PLN:
+        slides = pln_slides(run)
+        if donor not in slides:
+            raise ScopeError(f"{donor} has no dedicated pLN slide in this run")
+        return slides[donor]
+    return Path(run.images()[donor].measurement_csv.path)
+
+
+def raw_cells(run: Run, donor: str, columns: list[str], tissue: str = "pancreas") -> pd.DataFrame:
     """Columns of one donor's raw QuPath cell export, exactly as exported."""
     import pyarrow.parquet as pq
 
-    path = Path(run.images()[donor].measurement_csv.path)
+    path = _raw_path(run, donor, tissue)
     names = set(pq.ParquetFile(path).schema_arrow.names)
     missing = [c for c in columns if c not in names]
     if missing:
@@ -453,22 +588,47 @@ def raw_cells(run: Run, donor: str, columns: list[str]) -> pd.DataFrame:
     return pq.read_table(path, columns=columns).to_pandas()
 
 
-def raw_columns(run: Run, donor: str) -> list[str]:
+def raw_columns(run: Run, donor: str, tissue: str = "pancreas") -> list[str]:
     import pyarrow.parquet as pq
 
-    return pq.ParquetFile(Path(run.images()[donor].measurement_csv.path)).schema_arrow.names
+    return pq.ParquetFile(_raw_path(run, donor, tissue)).schema_arrow.names
 
 
-def raw_row_count(run: Run, donor: str) -> int:
+def raw_row_count(run: Run, donor: str, tissue: str = "pancreas") -> int:
     import pyarrow.parquet as pq
 
-    return pq.ParquetFile(Path(run.images()[donor].measurement_csv.path)).metadata.num_rows
+    return pq.ParquetFile(_raw_path(run, donor, tissue)).metadata.num_rows
 
 
-def channel_table(run: Run) -> pd.DataFrame:
-    """Channel index, recorded channel name and marker name of every donor's image."""
+def raw_overview(run: Run, donors="all", tissue: str = "pancreas") -> pd.DataFrame:
+    """Exported objects and columns of each selected donor's raw cell export."""
+    chosen, tissue = select(run, donors, tissue)
     rows = []
-    for donor, image in run.images().items():
+    for donor in chosen:
+        columns = raw_columns(run, donor, tissue)
+        groups = pd.Series([c.split(":")[0] if ":" in c else "identity / position"
+                            for c in columns]).value_counts()
+        rows.append({"donor": donor, "exported objects": raw_row_count(run, donor, tissue),
+                     "columns": len(columns), **groups.to_dict()})
+    return pd.DataFrame(rows).fillna(0)
+
+
+def channel_table(run: Run, donors="all", tissue: str = "pancreas") -> pd.DataFrame:
+    """Marker of every channel of every selected donor's image. Pancreas: from each image's
+    recorded channel map; pLN: the markers whose cell and nucleus means the export carries."""
+    chosen, tissue = select(run, donors, tissue)
+    rows = []
+    if tissue == scope.PLN:
+        for donor in chosen:
+            names = set(raw_columns(run, donor, tissue))
+            markers = sorted({c.split(": ")[1] for c in names
+                              if c.startswith("Cell: ") and c.endswith(": Mean")
+                              and c.replace("Cell: ", "Nucleus: ", 1) in names})
+            rows += [{"donor": donor, "panel": "pLN slide", "marker": m} for m in markers]
+        return pd.DataFrame(rows)
+    images = run.images()
+    for donor in chosen:
+        image = images[donor]
         for channel in image.channel_map:
             rows.append({"donor": donor, "panel": image.panel_id,
                          "channel": channel.channel_index, "channel_name": channel.channel_name,
@@ -506,16 +666,47 @@ def read_partition(run: Run, table: str, donor: str, columns=None) -> pd.DataFra
                       for f in files], ignore_index=True)
 
 
-def ingest_accounting(run: Run) -> pd.DataFrame:
+def ingest_accounting(run: Run, donors="all", tissue: str = "pancreas") -> pd.DataFrame:
+    """Exported objects against ingested cells, by donor, keyed by object_id."""
+    chosen, tissue = select(run, donors, tissue)
     rows = []
-    for donor in run.settings.donors:
-        exported = raw_row_count(run, donor)
-        ingested = read_partition(run, "cells", donor, ["object_id"])
+    for donor in chosen:
+        exported = raw_row_count(run, donor, tissue)
+        ingested = cells(run, donor, tissue, ["object_id"])
         rows.append({"donor": donor, "exported objects": exported,
                      "ingested cells": len(ingested),
                      "not ingested": exported - len(ingested),
                      "object_id unique": bool(ingested["object_id"].is_unique)})
     return pd.DataFrame(rows)
+
+
+def cells(run: Run, donor: str, tissue: str = "pancreas", columns=None) -> pd.DataFrame:
+    """One donor's ingested cells: Stage 03's ``data/cells`` for a pancreas slide, the pLN
+    ingest's ``pln/cells_pln`` for a dedicated pLN slide. Same column spellings in both."""
+    if scope.tissue(tissue) == scope.PLN:
+        return pln_cells(run, donor, columns)
+    return read_partition(run, "cells", donor, columns)
+
+
+def admission(run: Run, donor: str, tissue: str = "pancreas") -> pd.DataFrame:
+    """Each ingested cell's position and analysis admission with its reason ("" = admitted).
+
+    Pancreas: Stage 03 geometry QC. pLN: the pLN ingest's own eligibility, which applies every
+    geometry rule that needs no label raster (area, solidity, a nucleus); it has no spillover
+    context because the pLN route runs no REDSEA."""
+    position = ["object_id", "X_centroid", "Y_centroid"]
+    if scope.tissue(tissue) == scope.PLN:
+        frame = pln_cells(run, donor, [*position, "qc_analysis_eligible", "analysis_reason",
+                                       "qc_estimation_eligible", "estimation_reason",
+                                       "cell_area", "cell_solidity", "nucleus_cell_area_ratio"])
+        frame = frame.rename(columns={"qc_analysis_eligible": "analysis_eligible",
+                                      "qc_estimation_eligible": "estimation_eligible"})
+        frame["cell_region"] = "pLN slide"
+        return frame
+    qc = read_partition(run, "geometry_qc", donor)
+    where = read_partition(run, "cells", donor, [*position, "cell_area", "cell_solidity",
+                                                 "cell_region"])
+    return qc.merge(where, on="object_id", validate="one_to_one")
 
 
 # --------------------------------------------------------------------- step 2: geometry QC ----
@@ -535,16 +726,31 @@ def run_geometry_qc(run: Run, *, force: bool = False) -> pd.DataFrame:
     return geometry_summary(run)
 
 
-def geometry_summary(run: Run) -> pd.DataFrame:
+def geometry_summary(run: Run, donors="all", tissue: str = "pancreas") -> pd.DataFrame:
+    chosen, tissue = select(run, donors, tissue)
     rows = []
-    for donor in run.settings.donors:
-        qc = read_partition(run, "geometry_qc", donor)
+    for donor in chosen:
+        qc = admission(run, donor, tissue)
         rows.append({"donor": donor, "cells": len(qc),
                      "analysis eligible": int(qc["analysis_eligible"].sum()),
                      "estimation eligible": int(qc["estimation_eligible"].sum()),
                      "spillover context": int(qc["spillover_context_eligible"].sum())
                      if "spillover_context_eligible" in qc else None})
     return pd.DataFrame(rows)
+
+
+def admission_reasons(run: Run, donors="all", tissue: str = "pancreas",
+                      role: str = "analysis") -> pd.DataFrame:
+    """Cells per reason (rows) and donor (columns) for one role: analysis or estimation (both
+    tissues) or spillover_context (pancreas)."""
+    chosen, tissue = select(run, donors, tissue)
+    columns = {}
+    for donor in chosen:
+        qc = admission(run, donor, tissue)
+        if f"{role}_reason" not in qc:
+            raise ScopeError(f"{role} admission is not decided on the {tissue} route")
+        columns[donor] = qc[f"{role}_reason"].fillna("").replace("", "admitted").value_counts()
+    return pd.DataFrame(columns).fillna(0).astype(int)
 
 
 # -------------------------------------------------------------------------- step 3: REDSEA ----
@@ -1042,6 +1248,275 @@ def with_ingest_region(run: Run, typed: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(parts, ignore_index=True)
 
 
+# ------------------------------------------------------------- the pLN route (pLN slides) ----
+def _env(run: Run) -> dict:
+    env = os.environ.copy()
+    env["MPLX5K_SITE_FILE"] = str(run.root / "site.json")
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(PACKAGE_ROOT), env.get("PYTHONPATH")]))
+    return env
+
+
+def _driver(run: Run, label: str, code: str, log: Path) -> None:
+    """Run a declared producer in a fresh interpreter with its path constants redirected into
+    this run; the producer's own code is unchanged."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    print(f"$ {label}", flush=True)
+    with log.open("w") as handle:
+        result = subprocess.run([sys.executable, "-c", code], cwd=REPO, env=_env(run),
+                                stdout=handle, stderr=subprocess.STDOUT, text=True)
+    if result.returncode:
+        raise WalkthroughError(f"{label} exited {result.returncode}; see {log}\n"
+                               f"{log.read_text()[-3000:]}")
+
+
+def _load(path: Path, name: str) -> str:
+    return "\n".join([
+        "import importlib.util, sys",
+        "from pathlib import Path",
+        f"spec = importlib.util.spec_from_file_location({name!r}, {str(path)!r})",
+        "module = importlib.util.module_from_spec(spec)",
+        f"sys.modules[{name!r}] = module",
+        "spec.loader.exec_module(module)",
+    ])
+
+
+def run_pln_ingest(run: Run, *, force: bool = False, threads: int = 8,
+                   memory_limit: str = "32GB") -> pd.DataFrame:
+    """``ingest_pln_cells.py`` on this run's dedicated pLN slides: each export into one donor
+    partition with the ingest's geometry eligibility. The donor of each slide comes from the
+    hand-recorded node table; a donor cohort.py or that table withholds is not written."""
+    slides = pln_slides(run)
+    if not slides:
+        print("No dedicated pLN slide among this run's donors (or no pln_exports source); "
+              "the pLN route is skipped.")
+        return pd.DataFrame()
+    if run.begin("pln_ingest", force=force):
+        try:
+            pln = run.root / "pln"
+            exports = pln / "exports"
+            exports.mkdir(parents=True, exist_ok=True)
+            for donor, path in slides.items():
+                if not path.is_file():
+                    raise WalkthroughError(f"{donor}: pLN slide export missing at {path}")
+                (exports / path.name).symlink_to(path)
+            args = ["--source", str(exports), "--out", str(pln / "cells_pln"),
+                    "--threads", str(threads), "--memory-limit", memory_limit,
+                    "--temp-dir", str(pln / "tmp")]
+            _driver(run, "ingest_pln_cells.py " + " ".join(args),
+                    "\n".join([_load(PLN_SCRIPTS / "ingest_pln_cells.py", "ingest_pln_cells"),
+                               f"raise SystemExit(module.main({args!r}))"]),
+                    pln / "ingest.log")
+            shutil.rmtree(pln / "tmp", ignore_errors=True)
+            # As on the pancreas route: DuckDB writes rows in thread order, and the clustering's
+            # seeded subsample is taken by row, so a fixed order makes a rerun cluster the same.
+            from multiplex5000.stages.measurement import in_object_id_order
+
+            for partition in sorted((pln / "cells_pln").glob("donor_id=*/roi=*")):
+                in_object_id_order(partition)
+            run.finish("pln_ingest", slides={d: str(p) for d, p in slides.items()})
+        except BaseException as err:
+            run.fail("pln_ingest", err)
+            raise
+    return ingest_accounting(run, tissue="pln")
+
+
+def run_pln_clusters(run: Run, *, force: bool = False) -> pd.DataFrame:
+    """``cluster_pln.py --modality phenocycler --stage cluster``: Leiden clusters per section on
+    the eligible cells (log1p, robust z within the section). Uses the producer's own seed."""
+    if not run.done("pln_ingest") and not pln_slides(run):
+        print("No pLN slides in this run; skipped.")
+        return pd.DataFrame()
+    if run.begin("pln_clusters", force=force):
+        try:
+            pln = run.root / "pln"
+            args = ["cluster_pln.py", "--modality", "phenocycler", "--stage", "cluster",
+                    "--out-root", str(pln / "clusters")]
+            _driver(run, " ".join(args), "\n".join([
+                _load(PLN_SCRIPTS / "cluster_pln.py", "cluster_pln"),
+                f"module.PHENO_CELLS = Path({str(pln / 'cells_pln')!r})",
+                f"sys.argv = {args!r}",
+                "module.main()"]), pln / "clusters.log")
+            run.finish("pln_clusters")
+        except BaseException as err:
+            run.fail("pln_clusters", err)
+            raise
+    report = json.loads((run.root / "pln" / "clusters" / "phenocycler" / "cluster_report.json")
+                        .read_text())
+    rows = [{**{k: v for k, v in r.items() if not isinstance(v, (list, dict))},
+             "markers used": len(r.get("markers_used", []))} for r in report["per_donor"]]
+    return pd.DataFrame(rows)
+
+
+def run_pln_typing(run: Run, *, force: bool = False) -> pd.DataFrame:
+    """``build_pln_immune_pheno.py``, the declared pLN x PhenoCycler typing, on this run's pLN
+    cells and clusters: ``immune_class``, ``immune_subtype`` and ``t_nk_class`` per cell."""
+    if not run.done("pln_clusters") and not pln_slides(run):
+        print("No pLN slides in this run; skipped.")
+        return pd.DataFrame()
+    if run.begin("pln_typing", force=force):
+        try:
+            pln = run.root / "pln"
+            _driver(run, "build_pln_immune_pheno.py", "\n".join([
+                "import sys",
+                f"sys.path.insert(0, {str(TYPING_SCRIPTS)!r})",
+                _load(TYPING_SCRIPTS / "build_pln_immune_pheno.py", "build_pln_immune_pheno"),
+                f"root = Path({str(pln)!r})",
+                # Provenance is recorded relative to REPO; inside a run it is the run's pln/.
+                "module.REPO = root",
+                "module.PLN_CELLS = root / 'cells_pln'",
+                "module.INGEST_REPORT = root / 'cells_pln_ingest_report.json'",
+                "module.CLUSTERS = root / 'clusters' / 'phenocycler'",
+                "module.OUT = root / 'pheno'",
+                "module.REF = module.OUT / '_reference'",
+                "sys.argv = ['build_pln_immune_pheno.py']",
+                "raise SystemExit(module.main())"]), pln / "typing.log")
+            for donor in available(run, "pln"):
+                typed = pln_typed(run, donor, ["object_id"])["object_id"].astype(str)
+                eligible = pln_cells(run, donor, ["object_id", "qc_analysis_eligible"])
+                eligible = set(eligible.loc[eligible.qc_analysis_eligible.astype(bool),
+                                            "object_id"].astype(str))
+                if not typed.is_unique or set(typed) != eligible:
+                    raise WalkthroughError(
+                        f"{donor}: typed pLN cells ({len(typed):,}) are not exactly the "
+                        f"eligible cells ({len(eligible):,})")
+            run.finish("pln_typing")
+        except BaseException as err:
+            run.fail("pln_typing", err)
+            raise
+    return pd.read_csv(run.root / "pln" / "pheno" / "per_donor_counts.csv",
+                       dtype={"donor_id": str})
+
+
+def _pln_partition(run: Run, table: str, donor: str) -> list[Path]:
+    folder = run.root / "pln" / table / f"donor_id={donor}" / "roi=pln_1"
+    files = sorted(folder.glob("*.parquet"))
+    if not files:
+        raise WalkthroughError(f"no pLN {table} partition for {donor} under {folder.parent}")
+    return files
+
+
+def pln_cells(run: Run, donor: str, columns=None) -> pd.DataFrame:
+    import pyarrow.parquet as pq
+
+    frame = pd.concat([pq.read_table(f, columns=columns, partitioning=None).to_pandas()
+                       for f in _pln_partition(run, "cells_pln", donor)], ignore_index=True)
+    if "object_id" in frame:
+        frame["object_id"] = frame["object_id"].astype(str)
+    return frame
+
+
+def pln_typed(run: Run, donor: str, columns=None) -> pd.DataFrame:
+    import pyarrow.parquet as pq
+
+    frame = pd.concat([pq.read_table(f, columns=columns, partitioning=None).to_pandas()
+                       for f in _pln_partition(run, "pheno", donor)], ignore_index=True)
+    if "object_id" in frame:
+        frame["object_id"] = frame["object_id"].astype(str)
+    return frame
+
+
+# ------------------------------------------------------------- typed cells, either tissue ----
+#: The class column each route's typing writes, and how an empty value reads.
+CLASS_COLUMN = {scope.PANCREAS: "refined_class", scope.PLN: "immune_class"}
+EMPTY_CLASS = {scope.PANCREAS: "(no class)", scope.PLN: "Not immune"}
+
+
+def typed(run: Run, donors="all", tissue: str = "pancreas", columns=None) -> pd.DataFrame:
+    """Typed cells of the selected donors with position and a ``class`` column.
+
+    Pancreas: the Stage 06 cells off pLN nodes (``ingest_region`` != pLN); ``class`` is
+    ``refined_class``. pLN: the declared pLN typing; ``class`` is ``immune_class``, and a cell
+    the typing did not call immune reads "Not immune"."""
+    chosen, tissue = select(run, donors, tissue)
+    frames = []
+    for donor in chosen:
+        if tissue == scope.PLN:
+            frame = pln_typed(run, donor, columns)
+            where = pln_cells(run, donor, ["object_id", "X_centroid", "Y_centroid"])
+        else:
+            frame = with_ingest_region(run, typing_cells(run, donor, columns))
+            frame = frame.loc[frame.ingest_region.ne("pLN")].drop(columns="donor_id")
+            where = read_partition(run, "cells", donor, ["object_id", "X_centroid",
+                                                         "Y_centroid"])
+        where = where[["object_id", *[c for c in where.columns if c not in frame]]]
+        frame = frame.merge(where, on="object_id", how="left", validate="one_to_one")
+        column = CLASS_COLUMN[tissue]
+        if column in frame:
+            frame["class"] = (frame[column].astype("string").fillna("")
+                              .replace("", EMPTY_CLASS[tissue]).astype(str))
+        frame.insert(0, "donor_id", donor)
+        frames.append(frame)
+    return pd.concat(frames, ignore_index=True)
+
+
+def class_table(run: Run, donors="all", tissue: str = "pancreas",
+                column: str = "class") -> pd.DataFrame:
+    """Percent of each donor's typed cells in each class, with the cell count over the
+    selection. The denominator is the donor's typed cells of that tissue."""
+    frame = typed(run, donors, tissue)
+    counts = pd.crosstab(frame[column].fillna("(none)"), frame["donor_id"])
+    table = (100 * counts / counts.sum()).round(2)
+    table["cells"] = counts.sum(axis=1)
+    return table.sort_values("cells", ascending=False)
+
+
+def marker_values(run: Run, donor: str, tissue: str = "pancreas", markers=None) -> pd.DataFrame:
+    """Per-cell marker values on a scale that can be compared across the selected donors.
+
+    Pancreas: Stage 05's aligned values (one scale across sections). pLN: the pLN route aligns
+    nothing between sections, so values are put on the clustering's within-section scale
+    (log1p, robust z with median and MAD, clipped to [-5, 10])."""
+    if scope.tissue(tissue) == scope.PANCREAS:
+        frame = aligned(run, donor)
+        keep = [m for m in (markers or frame.columns) if m in frame
+                and m not in NORMALIZATION_META and m != "in_alignment_block"]
+        return frame[["object_id", *keep]]
+    module = _cluster_module()
+    frame = pln_cells(run, donor)
+    names = set(frame.columns)
+    channels = [c for c in frame.columns if not c.startswith("Nucleus__")
+                and f"Nucleus__{c}" in names and c not in module.PHENO_FEATURE_EXCLUDE
+                and frame[c].notna().any()]
+    keep = [m for m in (markers or channels) if m in channels]
+    # The clustering's population: eligible cells with every chosen value measured.
+    frame = frame.loc[frame.qc_analysis_eligible.astype(bool)].dropna(subset=keep)
+    values = frame[keep].to_numpy(np.float64)
+    z, _, _ = module.robust_z(np.log1p(np.clip(values, 0.0, None)))
+    out = pd.DataFrame(np.clip(z, -5.0, 10.0), columns=keep)
+    out.insert(0, "object_id", frame["object_id"].to_numpy())
+    return out
+
+
+def marker_evidence(run: Run, donors="all", tissue: str = "pancreas",
+                    markers=None) -> pd.DataFrame:
+    """Median value of each marker (columns) in each class (rows) over the selected donors'
+    typed cells, on the scale ``marker_values`` describes; NaN = unavailable."""
+    chosen, tissue = select(run, donors, tissue)
+    parts = []
+    for donor in chosen:
+        calls = typed(run, donor, tissue)[["object_id", "class"]]
+        parts.append(calls.merge(marker_values(run, donor, tissue, markers), on="object_id",
+                                 how="inner", validate="one_to_one"))
+    joined = pd.concat(parts, ignore_index=True)
+    present = [c for c in joined.columns if c not in ("object_id", "class")]
+    if markers:
+        present = [m for m in markers if m in present]
+    medians = joined.groupby("class")[present].median()
+    return medians.loc[joined["class"].value_counts().index]
+
+
+def _cluster_module():
+    import importlib.util
+
+    if "cluster_pln" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("cluster_pln",
+                                                      PLN_SCRIPTS / "cluster_pln.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["cluster_pln"] = module
+        spec.loader.exec_module(module)
+    return sys.modules["cluster_pln"]
+
+
 # ---------------------------------------------------------------------- step 7: embedding ----
 def embedding_markers(run: Run) -> tuple[list[str], pd.DataFrame]:
     """Markers aligned for every donor of the run and used for typing; the rest with a reason."""
@@ -1064,44 +1539,126 @@ def embedding_markers(run: Run) -> tuple[list[str], pd.DataFrame]:
     return sorted(keep), pd.DataFrame(rows)
 
 
-def run_embedding(run: Run, *, cells_per_donor: int = 20_000, n_pcs: int = 20,
-                  n_neighbors: int = 15, force: bool = False):
-    """PCA -> kNN -> UMAP on a seeded per-donor sample of admitted pancreas-block cells.
+def _fit_umap(run: Run, adata, *, n_pcs: int, n_neighbors: int) -> str:
+    """PCA -> kNN -> UMAP in place, on the GPU when asked for and present; returns the backend."""
+    import scanpy as sc
 
-    Fitted from aligned expression only (log1p, then z-scored per marker, clipped at 10).
+    gpu = gpu_status(run.settings) if run.settings.use_gpu else {}
+    if gpu.get("cupy_gpu_available") and gpu.get("rapids_singlecell"):
+        import cupy
+        import rapids_singlecell as rsc
+
+        with cupy.cuda.Device(run.settings.gpu_device):
+            rsc.get.anndata_to_GPU(adata)
+            rsc.pp.pca(adata, n_comps=n_pcs, random_state=run.settings.seed)
+            rsc.pp.neighbors(adata, n_neighbors=n_neighbors, n_pcs=n_pcs,
+                             random_state=run.settings.seed)
+            rsc.tl.umap(adata, random_state=run.settings.seed)
+            rsc.get.anndata_to_CPU(adata)
+        return f"cuda:{run.settings.gpu_device} (rapids_singlecell)"
+    backend = "cpu (scanpy)"
+    if run.settings.use_gpu:
+        print("GPU requested but rapids_singlecell or a CUDA device is missing; "
+              "fitting on the CPU with scanpy.", flush=True)
+        backend = "cpu (scanpy; GPU requested, unavailable)"
+    sc.pp.pca(adata, n_comps=n_pcs, random_state=run.settings.seed)
+    sc.pp.neighbors(adata, n_neighbors=n_neighbors, n_pcs=n_pcs, random_state=run.settings.seed)
+    sc.tl.umap(adata, random_state=run.settings.seed)
+    return backend
+
+
+EMBEDDING_STEP = {scope.PANCREAS: "embedding", scope.PLN: "pln_embedding"}
+
+
+def _pancreas_sample(run: Run, cells_per_donor: int):
+    markers, omitted = embedding_markers(run)
+    if len(markers) < 3:
+        raise WalkthroughError(f"only {len(markers)} markers are aligned in every donor")
+    frames, accounting = [], []
+    for i, donor in enumerate(run.settings.donors):
+        frame = aligned(run, donor, ["object_id", "qc_analysis_eligible", "in_alignment_block",
+                                     "X_centroid", "Y_centroid", "cell_region", *markers])
+        block = frame.loc[frame.qc_analysis_eligible.astype(bool)
+                          & frame.in_alignment_block.astype(bool)]
+        admitted = block.loc[block.cell_region.ne("pLN")]
+        complete = admitted.dropna(subset=markers)
+        sample = sample_rows(complete.sort_values("object_id"), cells_per_donor,
+                             run.settings.seed + i).assign(donor_id=donor)
+        frames.append(sample)
+        accounting.append({"donor": donor, "admitted (pancreas block)": len(block),
+                           "on a pLN node, left to the pLN view": len(block) - len(admitted),
+                           "with every chosen marker": len(complete),
+                           "unavailable value, left out": len(admitted) - len(complete),
+                           "sampled": len(sample)})
+    cells = pd.concat(frames, ignore_index=True)
+    logged = np.log1p(cells[markers].to_numpy(float))
+    spread = logged.std(0)
+    spread[spread == 0] = 1.0
+    X = np.clip((logged - logged.mean(0)) / spread, -10, 10)
+    return (cells, X, markers, omitted, pd.DataFrame(accounting),
+            "Stage 05 aligned values: log1p, z-score per marker over the sample, clip ±10")
+
+
+def _pln_sample(run: Run, cells_per_donor: int):
+    donors = available(run, "pln")
+    if not donors:
+        raise WalkthroughError("this run has no pLN cells; run the pLN steps first")
+    module = _cluster_module()
+    per_donor = {}
+    for donor in donors:
+        frame = pln_cells(run, donor)
+        names = set(frame.columns)
+        per_donor[donor] = (frame, {c for c in frame.columns if not c.startswith("Nucleus__")
+                                    and f"Nucleus__{c}" in names
+                                    and frame[c].notna().any()})
+    shared = set.intersection(*(m for _, m in per_donor.values()))
+    markers = sorted(shared - set(module.PHENO_FEATURE_EXCLUDE))
+    every = set.union(*(m for _, m in per_donor.values()))
+    omitted = pd.DataFrame(
+        [{"marker": m, "omitted because": "excluded from clustering (stain or reference)"}
+         for m in sorted(every & set(module.PHENO_FEATURE_EXCLUDE))]
+        + [{"marker": m, "omitted because": "not measured on every selected pLN slide"}
+           for m in sorted(every - shared - set(module.PHENO_FEATURE_EXCLUDE))])
+    frames, blocks, accounting = [], [], []
+    for i, donor in enumerate(donors):
+        frame, _ = per_donor[donor]
+        eligible = frame.loc[frame.qc_analysis_eligible.astype(bool)]
+        complete = eligible.dropna(subset=markers).sort_values("object_id")
+        z, _, _ = module.robust_z(np.log1p(np.clip(complete[markers].to_numpy(np.float64),
+                                                   0.0, None)))
+        z = np.clip(z, -5.0, 10.0)
+        pick = sample_rows(complete.assign(_row=np.arange(len(complete))), cells_per_donor,
+                           run.settings.seed + i)
+        frames.append(pick.assign(donor_id=donor, cell_region="pLN slide"))
+        blocks.append(z[pick["_row"].to_numpy()])
+        accounting.append({"donor": donor, "admitted (pLN slide)": len(eligible),
+                           "with every chosen marker": len(complete),
+                           "unavailable value, left out": len(eligible) - len(complete),
+                           "sampled": len(pick)})
+    cells = pd.concat(frames, ignore_index=True)
+    return (cells, np.vstack(blocks), markers, omitted, pd.DataFrame(accounting),
+            "pLN clustering's scale: log1p, robust z within each slide, clip [-5, 10]")
+
+
+def run_embedding(run: Run, *, tissue: str = "pancreas", cells_per_donor: int = 20_000,
+                  n_pcs: int = 20, n_neighbors: int = 15, force: bool = False):
+    """PCA -> kNN -> UMAP on a seeded per-donor sample of admitted cells of one tissue.
+
+    Pancreas: Stage 05 aligned values of the pancreas-block cells off pLN nodes. pLN: the
+    dedicated pLN slides' eligible cells on the pLN clustering's within-slide scale. Each
+    tissue is fitted on its own, over every run donor that has it; views then choose donors.
     Identity labels are joined afterwards by object_id and never enter the fit. A cell with an
     unavailable value for a chosen marker is left out, not imputed; the counts are recorded.
     """
     import anndata as ad
-    import scanpy as sc
 
-    out = run.root / "embedding"
-    if run.begin("embedding", force=force):
+    tissue = scope.tissue(tissue)
+    step = EMBEDDING_STEP[tissue]
+    out = run.root / STEP_OUTPUTS[step][0]
+    if run.begin(step, force=force):
         try:
-            markers, omitted = embedding_markers(run)
-            if len(markers) < 3:
-                raise WalkthroughError(f"only {len(markers)} markers are aligned in every donor")
-            frames, accounting = [], []
-            for i, donor in enumerate(run.settings.donors):
-                frame = aligned(run, donor, ["object_id", "qc_analysis_eligible",
-                                             "in_alignment_block", "X_centroid", "Y_centroid",
-                                             "cell_region", *markers])
-                admitted = frame.loc[frame.qc_analysis_eligible.astype(bool)
-                                     & frame.in_alignment_block.astype(bool)]
-                complete = admitted.dropna(subset=markers)
-                sample = sample_rows(complete.sort_values("object_id"), cells_per_donor,
-                                     run.settings.seed + i)
-                sample = sample.assign(donor_id=donor)
-                frames.append(sample)
-                accounting.append({"donor": donor, "admitted (pancreas block)": len(admitted),
-                                   "with every chosen marker": len(complete),
-                                   "unavailable value, left out": len(admitted) - len(complete),
-                                   "sampled": len(sample)})
-            cells = pd.concat(frames, ignore_index=True)
-            logged = np.log1p(cells[markers].to_numpy(float))
-            spread = logged.std(0)
-            spread[spread == 0] = 1.0
-            X = np.clip((logged - logged.mean(0)) / spread, -10, 10)
+            sample = _pln_sample if tissue == scope.PLN else _pancreas_sample
+            cells, X, markers, omitted, accounting, transform = sample(run, cells_per_donor)
             adata = ad.AnnData(X.astype(np.float32),
                                obs=cells[["donor_id", "object_id", "cell_region"]]
                                .astype(str).reset_index(drop=True),
@@ -1109,44 +1666,37 @@ def run_embedding(run: Run, *, cells_per_donor: int = 20_000, n_pcs: int = 20,
             adata.obs.index = adata.obs.index.astype(str)
             adata.obsm["spatial"] = cells[["X_centroid", "Y_centroid"]].to_numpy(float)
             n_pcs = min(n_pcs, len(markers) - 1)
-            backend = "cpu (scanpy)"
-            gpu = gpu_status(run.settings) if run.settings.use_gpu else {}
-            if gpu.get("cupy_gpu_available") and gpu.get("rapids_singlecell"):
-                import cupy
-                import rapids_singlecell as rsc
-
-                with cupy.cuda.Device(run.settings.gpu_device):
-                    rsc.get.anndata_to_GPU(adata)
-                    rsc.pp.pca(adata, n_comps=n_pcs, random_state=run.settings.seed)
-                    rsc.pp.neighbors(adata, n_neighbors=n_neighbors, n_pcs=n_pcs,
-                                     random_state=run.settings.seed)
-                    rsc.tl.umap(adata, random_state=run.settings.seed)
-                    rsc.get.anndata_to_CPU(adata)
-                backend = f"cuda:{run.settings.gpu_device} (rapids_singlecell)"
-            else:
-                if run.settings.use_gpu:
-                    print("GPU requested but rapids_singlecell or a CUDA device is missing; "
-                          "fitting on the CPU with scanpy.", flush=True)
-                    backend = "cpu (scanpy; GPU requested, unavailable)"
-                sc.pp.pca(adata, n_comps=n_pcs, random_state=run.settings.seed)
-                sc.pp.neighbors(adata, n_neighbors=n_neighbors, n_pcs=n_pcs,
-                                random_state=run.settings.seed)
-                sc.tl.umap(adata, random_state=run.settings.seed)
+            backend = _fit_umap(run, adata, n_pcs=n_pcs, n_neighbors=n_neighbors)
             adata.uns["walkthrough"] = {
-                "markers": markers, "transform": "log1p, z-score per marker, clip ±10",
+                "tissue": tissue, "markers": markers, "transform": transform,
                 "cells_per_donor": cells_per_donor, "n_pcs": n_pcs,
                 "n_neighbors": n_neighbors, "seed": run.settings.seed, "backend": backend,
                 "fit_uses_labels": False}
             out.mkdir(parents=True, exist_ok=True)
             adata.write_h5ad(out / "embedding.h5ad")
-            pd.DataFrame(accounting).to_csv(out / "sample_accounting.csv", index=False)
+            accounting.to_csv(out / "sample_accounting.csv", index=False)
             omitted.to_csv(out / "omitted_markers.csv", index=False)
-            run.finish("embedding", backend=backend, markers=len(markers),
-                       cells=int(adata.n_obs))
+            run.finish(step, backend=backend, markers=len(markers), cells=int(adata.n_obs))
         except BaseException as err:
-            run.fail("embedding", err)
+            run.fail(step, err)
             raise
     return ad.read_h5ad(out / "embedding.h5ad")
+
+
+def embedding(run: Run, donors="all", tissue: str = "pancreas"):
+    """The tissue's embedding restricted to the selected donors, with each cell's class."""
+    import anndata as ad
+
+    chosen, tissue = select(run, donors, tissue)
+    run.require(EMBEDDING_STEP[tissue])
+    adata = ad.read_h5ad(run.root / STEP_OUTPUTS[EMBEDDING_STEP[tissue]][0] / "embedding.h5ad")
+    adata = adata[adata.obs.donor_id.isin(chosen)].copy()
+    calls = typed(run, chosen, tissue, ["object_id", CLASS_COLUMN[tissue]])
+    calls = calls[["donor_id", "object_id", "class"]]
+    obs = adata.obs.reset_index().merge(calls, on=["donor_id", "object_id"], how="left",
+                                        validate="one_to_one").set_index("index")
+    adata.obs["class"] = obs.loc[adata.obs.index, "class"].fillna("(not typed)").astype(str)
+    return adata
 
 
 # ------------------------------------------------------------------------ comparisons ----
@@ -1201,3 +1751,68 @@ def spatial(ax, x, y, values=None, *, categorical=None, s=0.3, title=""):
     ax.set_xlabel("x (µm)")
     ax.set_ylabel("y (µm)")
     ax.set_title(title)
+
+
+def sections(frames: dict[str, pd.DataFrame], *, color: str | None = None,
+             categorical: bool = False, order=None, points: int = 150_000, seed: int = 0,
+             ncols: int = 3, s: float = 0.3, title: str = "", vmax_quantile: float = 0.99):
+    """One panel per donor section (small multiples), coloured by ``color``.
+
+    ``frames`` maps donor -> a frame with ``X_centroid``/``Y_centroid`` (µm). Categories keep
+    the same colour in every panel and share one legend; a continuous colour shares one scale,
+    capped at ``vmax_quantile`` over every shown cell so one bright section does not flatten
+    the rest. Each panel shows a seeded display sample of at most ``points`` cells."""
+    import matplotlib.pyplot as plt
+
+    if not frames:
+        raise ScopeError("no section to draw")
+    shown = {d: sample_rows(f, points, seed + i) for i, (d, f) in enumerate(frames.items())}
+    n = len(shown)
+    ncols = min(ncols, n)
+    nrows = -(-n // ncols)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(5.2 * ncols, 5.0 * nrows), squeeze=False)
+    handles = {}
+    if color and categorical:
+        seen = pd.concat([f[color].astype(str) for f in shown.values()])
+        names = list(order) if order else seen.value_counts().index.tolist()
+        names += [c for c in seen.unique() if c not in names]
+        cmap = plt.get_cmap("tab20")
+        palette = {c: cmap(i % 20) for i, c in enumerate(names)}
+    elif color:
+        every = np.concatenate([f[color].to_numpy(float) for f in shown.values()])
+        every = every[np.isfinite(every)]
+        vmin, vmax = (np.quantile(every, [0.0, vmax_quantile]) if every.size else (0, 1))
+    for ax, (donor, frame) in zip(axes.flat, shown.items()):
+        x, y = frame["X_centroid"].to_numpy(), frame["Y_centroid"].to_numpy()
+        label = f"{donor} ({len(frames[donor]):,} cells)"
+        if color is None:
+            ax.scatter(x, y, s=s, color="0.3", rasterized=True)
+        elif categorical:
+            # One layer in a seeded random order, so no class is painted over another.
+            values = frame[color].astype(str).to_numpy()
+            order_ = np.random.default_rng(seed).permutation(len(values))
+            ax.scatter(x[order_], y[order_], s=s, c=[palette[v] for v in values[order_]],
+                       rasterized=True)
+            for name in palette:
+                if name in handles or not (values == name).any():
+                    continue
+                handles[name] = plt.Line2D([], [], marker="o", linestyle="",
+                                           color=palette[name], markersize=5)
+        else:
+            mappable = ax.scatter(x, y, c=frame[color].to_numpy(float), s=s, cmap="viridis",
+                                  vmin=vmin, vmax=vmax, rasterized=True)
+        ax.set_aspect("equal")
+        ax.invert_yaxis()
+        ax.set_title(label, fontsize=9)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    for ax in list(axes.flat)[n:]:
+        ax.axis("off")
+    if handles:
+        fig.legend([handles[k] for k in palette if k in handles],
+                   [k for k in palette if k in handles], loc="center left",
+                   bbox_to_anchor=(1.0, 0.5), fontsize=8, frameon=False)
+    elif color:
+        fig.colorbar(mappable, ax=axes.ravel().tolist(), shrink=0.6, label=color)
+    fig.suptitle(title)
+    return fig
