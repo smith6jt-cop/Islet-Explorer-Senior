@@ -1,5 +1,53 @@
 # PhenoCycler single-cell analysis
 
+## Start here: run a notebook with the private IO60 data
+
+The Git repository gives you the notebooks, not the protein data. Ask your project data contact for the **complete private bundle** for the notebook you want to run. You do not need to rebuild it or check out another repository.
+
+| What you want to do | Notebook | Bundle |
+| --- | --- | --- |
+| Inspect pancreas measurement QC or browse cell identities and proteins | [01 · Quality control](notebooks/01_preprocessing.ipynb), [02 · Phenotyping](notebooks/02_phenotyping.ipynb) | November 13, `io60-phenocycler-20261113-no-epcam` |
+| Compare spatial inflammation, disease groups, or pancreas versus pLN | [03 · Spatial analysis](notebooks/03_spatial_analysis.ipynb), [04 · Group comparisons](notebooks/04_group_comparisons.ipynb), [05 · Tissue comparisons](notebooks/05_tissue_comparisons.ipynb) | Same November 13 bundle |
+| Explore distribution-fitted pancreas or pLN calls, or fit per-donor pancreas islet trajectories | [06 · Fitted phenotyping](notebooks/06_distribution_fitted_phenotyping.ipynb), [07 · Islet trajectories](notebooks/07_islet_trajectories.ipynb) | November 16, `io60-phenocycler-fitted-20261116` |
+
+These are two analyses of the same IO60 study, not two sets of acquisitions. The typing methods and pancreas eligibility differ. Keep each bundle's files, labels, and denominators together.
+
+1. Open a notebook from `analysis/phenocycler/notebooks/` in Jupyter or VS Code. Select a Python kernel with `scanpy`, `anndata`, `pandas`, `pyarrow`, `h5py`, `numpy`, `scipy`, `matplotlib`, and `scikit-learn`. If an import is missing, check the selected kernel first.
+2. Edit `DATASET_DIR` in the first code cell, for example `DATASET_DIR = Path("/path/to/your/private/bundle")`. For 01–05, pick the folder that **directly contains `typing_release.json`**. For 06–07, pick the folder that **contains `scanpy/`**, not `scanpy/` itself. The relative defaults (`../scanpy` and `../releases/phenocycler_gate_calibration_20261116`, respectively) assume the kernel starts in the notebooks directory. The notebook uses the path you set, not a search result or environment variable.
+3. Run the first code cell and check the result below. Then choose `TISSUE`, `DONOR`, or `DISEASE` where available and run subsequent cells. In 07, set `RUN_SCSLIDE = False` to use the Python trajectory workflow without R; the scSLIDE option requires R, Seurat 6, `princurve`, and `destiny`.
+
+The folders should look like this (representative files, not a download checklist):
+
+```text
+November 13 DATASET_DIR/             November 16 DATASET_DIR/
+  typing_release.json                scanpy/
+  pancreas_manifest.csv                release.json
+  donor_counts.parquet                 section_manifest.csv
+  pancreas_umap.h5ad                   release_data.py and companion helpers
+  pancreas/                            sections/
+                                     islet_trajectories/
+```
+
+### What is `typing_release.json`?
+
+It is a **receipt shipped with the November 13 dataset**, not a notebook settings file. The data producer records the release ID, markers excluded from typing, the admitted pancreas cell count, markers used in the saved pancreas UMAP, and provenance for derived results. `pancreas_manifest.csv` lists the individual donor files and counts; the receipt describes the bundle as a whole. November 16 has its own `scanpy/release.json`. Neither receipt can substitute for the other. If a receipt is missing or disagrees with the files, obtain the matching bundle; do not create or edit the receipt to make the check pass.
+
+### Check setup before running the analysis
+
+| Notebooks | What setup checks and what success looks like |
+| --- | --- |
+| **01–05** | Checks the expected release ID and EpCAM exclusion, expected pancreas macrophage profile labels, the release ID and marker list stored in the pancreas UMAP, and the admitted pancreas census against the donor manifest. Look for the release ID, **25 donors**, **31,305,278 admitted pancreas cells**, and a `Verified pancreas UMAP markers:` line. |
+| **06–07** | Checks for `scanpy/release.json` and the notebook's Python helpers. **06** then shows coverage and eligible cell counts for the selected tissue. **07** has no first-cell summary; the next code cell reads islet profiles and shows the feature catalog. Finding the fitted receipt does not verify every file or confirm the biological identities. |
+
+| If you see… | Check… |
+| --- | --- |
+| `DATASET_DIR must contain …` | Check the selected path and which folder level the notebook expects. Make sure the private data is mounted and readable. |
+| Wrong release, UMAP mismatch, or census mismatch | Use a complete copy of the expected release. Don't mix files from different runs. |
+| Missing helper, `.parquet`, or `.h5ad` file | Check that the entire bundle is available, not only its receipt or previews. Keep the tracked plotting helpers beside notebooks 01–05 and the fitted helpers under the selected bundle's `scanpy/`. |
+| `Restart the kernel to load …` | Restart the kernel after changing fitted bundle paths, then run from the first cell again. |
+
+## Analysis details
+
 Open [Cell type phenotyping and annotation](notebooks/02_phenotyping.ipynb) for the cohort UMAP, marker heatmaps, dotplots, marker-pair scatterplots and endocrine quality checks. Change `DONOR`, `DISEASE` or `LEVEL` to inspect a section or hierarchy branch. `WEIGHTING = "donors"` averages measured donor means. Use `"cells"` to pool the measured cells. The default shows the deepest available subtype for every cell. CD68 or CD163 positivity establishes the macrophage parent. Galectin-3 (M2Gal3) separates Gal3+ from Gal3− macrophages. CD4 contributes to T-cell subtyping. The main expression plots show proteins measured in every donor in a tissue. Supplementary plots group other proteins by the exact set of donors that measured them. The marker sets are fixed across disease groups and retained for donor views. Pancreas has 52 markers shared across 25 donors and 15 subgroup markers. All 53 pLN markers are shared across 19 donors. Each group has separate figures for cell identities and assignment QC or review outcomes. The availability table lists donor IDs for every marker group. Dotplots use Scanpy’s per-marker (`standard_scale="var"`) color scale. Dot area gives the measured fraction ≥0.10. The separate cell-type and QC heatmaps share one range for each marker within the same tissue, donor selection and donor-coverage panel. The lowest and highest measured means across the two figures map to 0 and 1. Single-marker panels show calibrated means on a numeric axis, with the same limits for cell types and QC. If an entire row falls in the highest color band, a quantitative profile shows the original calibrated means. Between-donor heatmaps use the range for the displayed donors of the selected cell type. Hatching identifies a constant measured marker and solid gray tiles identify unavailable measurements. The returned tables retain calibrated means for comparisons across panels.
 
 | Notebook | Analysis |
@@ -21,7 +69,7 @@ The private Senior installation includes the [pancreas subtype heatmap](rendered
 
 ## Measured data
 
-Point `PHENOCYCLER_DATA` to the private release folder containing `typing_release.json`. A local `analysis/phenocycler/scanpy/` or `scanpy/` beside the notebooks is also discovered. The required release ID is `io60-phenocycler-20261113-no-epcam`. Every notebook checks the release ID and exclusion list, verifies the actual saved UMAP marker list, and compares the admitted population with the donor manifest. The pancreas hierarchy and its UMAP exclude EpCAM. The dedicated pLN candidate hierarchy also omits EpCAM. Its UMAP was refit without EpCAM using the revised candidate-stratified sample. Its marker calibration stays tissue specific.
+In the November 13 bundle, the pancreas hierarchy and its UMAP exclude EpCAM. The dedicated pLN candidate hierarchy also omits EpCAM. Its UMAP was refit without EpCAM using the revised candidate-stratified sample. Its marker calibration stays tissue specific.
 
 | Input under the release folder | Contents |
 | --- | --- |
@@ -42,6 +90,6 @@ The endocrine quality checks in notebook 02 read three hormone columns and relev
 
 See the individual trajectories in notebook 03 and the private [one-page-per-donor atlas](rendered/donor_islet_trajectories.pdf). Each donor has its own islet-composition graph, minimum-inflammation root, and measured density curves. The color and density scales are shared across the cohort.
 
-Run the notebooks from this checkout, its notebook directory, or an upstream-style `notebooks/` directory. Keep the accompanying plotting helpers in the notebook directory. Expected dependencies include Scanpy, AnnData, pandas, PyArrow, h5py, NumPy, SciPy and Matplotlib.
+For developers maintaining derived outputs, see the [processing and staging notes](processing/README.md).
 
 The workflow follows the [original PhenoCycler analysis notebooks](https://github.com/smith6jt-cop/Phenocycler_Analysis/tree/ee170f13ebb892bc395bb289625df038ad0fadb1/notebooks).
