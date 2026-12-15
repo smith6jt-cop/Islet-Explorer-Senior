@@ -31,6 +31,9 @@ KEPT = {
         "Standalone notebook processing script.",
     ("analysis/phenocycler/processing/pln_unmatched_review_markers.py", "_hash"):
         "Standalone notebook processing script.",
+    ("analysis/phenocycler/notebooks/raw_workflow/walkthrough.py", "sha256_file"):
+        "Hashes the run's sources before it may import multiplex5000, which must wait until the "
+        "run's own site file is set.",
     ("core/multiplex5000/multiplex5000/gammadelta/extract_corrected.py", "sha"):
         "Frozen producer recorded by source_provenance.json.",
     ("core/multiplex5000/multiplex5000/gammadelta/select_corrected.py", "sha"):
@@ -39,6 +42,8 @@ KEPT = {
         "Frozen producer recorded by source_provenance.json.",
     ("core/multiplex5000/multiplex5000/integration/sequential_current.py", "_sha"):
         "Checks file identity before and after the read.",
+    ("deploy/pubapps/write-validation.py", "sha256"):
+        "Standalone stdlib deploy script run beside the CODEX release tools, not in the repo .venv.",
     ("scripts/evaluation/audit_maldi_source_evidence.py", "sha"):
         "Standalone evaluation producer used for cross-checkout evidence.",
     ("scripts/evaluation/audit_primary_coordinates.py", "sha"):

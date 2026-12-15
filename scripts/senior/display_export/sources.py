@@ -23,11 +23,11 @@ class ExportError(RuntimeError):
 
 
 def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
+    """This checkout's ``multiplex5000.artifacts.sha256_file``."""
+    core_package()
+    from multiplex5000.artifacts import sha256_file as one
+
+    return one(path)
 
 
 def sha256_bytes(data: bytes) -> str:
