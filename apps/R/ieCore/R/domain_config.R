@@ -207,3 +207,77 @@ domain_data_file <- function(key, default = NULL, domain = NULL) {
   if (is.null(name) || !nzchar(as.character(name))) return(NULL)
   file.path(domain_data_root(domain), as.character(name))
 }
+
+# ---- release labels, status spellings and the glossary ---------------------
+# Declared once per label in the domain file (`labels:`); see docs/DISPLAY_DATASET.md.
+
+#' Every declared label: one row each, `sets` a list column.
+domain_label_table <- function(domain = NULL) {
+  items <- .domain_path(ie_domain(domain), "labels", list())
+  field <- function(item, key, default = NA_character_) {
+    value <- item[[key]]
+    if (is.null(value) || !length(value)) default else as.character(value)[[1]]
+  }
+  table <- data.frame(
+    name = vapply(items, field, "", key = "name"),
+    display = vapply(items, function(item) field(item, "display", field(item, "name")), ""),
+    color = vapply(items, field, "", key = "color"),
+    parent = vapply(items, field, "", key = "parent"),
+    kind = vapply(items, function(item) field(item, "kind", "identity"), ""),
+    stringsAsFactors = FALSE
+  )
+  table$sets <- lapply(items, function(item) as.character(unlist(item$sets, use.names = FALSE)))
+  if (anyNA(table$name) || anyDuplicated(table$name)) {
+    stop("DOMAIN labels must each have a name and be declared once", call. = FALSE)
+  }
+  if (anyNA(table$color) || any(!grepl("^#[0-9A-Fa-f]{6}$", table$color))) {
+    stop("DOMAIN labels must each have a #RRGGBB color", call. = FALSE)
+  }
+  table
+}
+
+#' The declared labels of one set, in declaration order.
+domain_label_set <- function(set, domain = NULL) {
+  table <- domain_label_table(domain)
+  table[vapply(table$sets, function(s) set %in% s, logical(1)), , drop = FALSE]
+}
+
+#' Display names for release labels. A label that is not declared is returned unchanged.
+domain_label_display <- function(labels, domain = NULL) {
+  table <- domain_label_table(domain)
+  shown <- table$display[match(as.character(labels), table$name)]
+  ifelse(is.na(shown), as.character(labels), shown)
+}
+
+#' Named colours (by release label) for one label set.
+domain_label_colors <- function(set, domain = NULL) {
+  table <- domain_label_set(set, domain)
+  stats::setNames(table$color, table$name)
+}
+
+#' The levels a composition card offers for one release.
+domain_label_levels <- function(release_key, domain = NULL) {
+  .domain_path(ie_domain(domain), c("label_levels", release_key), list())
+}
+
+#' Map a release's disease-status spelling onto this app's status levels. An unknown
+#' spelling is NA, never a guess.
+domain_status_level <- function(x, domain = NULL) {
+  spellings <- unlist(.domain_path(ie_domain(domain), "status_spellings", list()), use.names = TRUE)
+  levels <- domain_group_levels(domain)
+  value <- as.character(x)
+  mapped <- if (length(spellings)) unname(spellings[value]) else value
+  mapped[is.na(mapped) & value %in% levels] <- value[is.na(mapped) & value %in% levels]
+  factor(mapped, levels = levels, ordered = domain_group_ordered(domain))
+}
+
+#' One glossary sentence, or "" when the domain declares none under that key.
+domain_glossary <- function(key, domain = NULL) {
+  as.character(.domain_path(ie_domain(domain), c("glossary", key), ""))
+}
+
+#' Display wording for a release status.
+domain_release_status <- function(status, domain = NULL) {
+  .domain_path(ie_domain(domain), c("release_status", status),
+               list(display = status, note = ""))
+}

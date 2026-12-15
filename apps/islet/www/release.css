@@ -1,0 +1,63 @@
+/* Release labels, card frame parts and the few layout rules the first cards add.
+   Colours are the design system's custom properties (styles.css). */
+
+.skip-link { position: absolute; left: 12px; top: -80px; z-index: 10000; padding: 10px 14px; font-weight: 700; }
+.skip-link:focus { top: 12px; }
+a:focus-visible, button:focus-visible, input:focus-visible,
+select:focus-visible, [tabindex]:focus-visible { outline: 3px solid #ffbf47 !important; outline-offset: 2px !important; }
+
+.ie-release-line { display: flex; flex-direction: column; gap: 4px; margin: 0 0 16px;
+  padding: 10px 14px; border-left: 4px solid var(--color-accent);
+  background: var(--color-accent-100); font-size: 13px; }
+.ie-release-line-item { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.ie-release-modality { font-weight: 800; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
+.ie-release-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+.ie-release-status { font-weight: 800; }
+.ie-release-status-provisional, .ie-release-status-candidate,
+.ie-release-status-exploratory { color: var(--color-accent); }
+.ie-release-note { color: var(--color-neutral-700, #4a4644); }
+
+.ie-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ie-card-head .ie-card-title { margin-bottom: 4px; }
+.ie-release-chip { display: inline-block; padding: 2px 8px; border: 1px solid currentColor;
+  font-size: 11px; font-weight: 700; letter-spacing: .02em; }
+.ie-card-controls { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-end; margin: 12px 0 4px; }
+.ie-card-controls .form-group { margin-bottom: 0; }
+.ie-card-sub { margin: 8px 0; font-size: 13px; }
+.ie-card-include { margin: 4px 0 8px; font-size: 13px; }
+.ie-card-include summary { cursor: pointer; font-weight: 700; }
+.ie-card-notes { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--color-neutral-300); font-size: 12px; }
+.ie-card-notes p { margin: 0 0 6px; }
+.ie-release-hash code { font-size: 11px; word-break: break-all; }
+
+/* MultiPlex5000 artwork (R/ui_art.R). */
+.ie-brandlogo { background: none; padding: 0; max-width: 148px; margin: 0 auto; display: block; }
+.ie-brandmark { align-items: center; }
+.ie-nav-icon { width: 30px; height: 30px; flex: none; }
+.ie-rail-helpmenu > summary.ie-rail-helpbtn { padding: 0; border: 0; width: 34px; height: 34px; }
+.ie-rail-helpicon { width: 34px; height: 34px; display: block; }
+.ie-art-row { display: flex; align-items: center; gap: 14px; }
+.ie-art-row > div { flex: 1 1 auto; min-width: 0; }
+.ie-art-row .ie-callout { margin-bottom: 0; }
+.ie-art-state { width: 72px; height: 72px; flex: none; }
+.ie-art-stamp { height: 40px; width: auto; margin-left: auto; align-self: center; }
+.ie-about-plate { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto 14px; }
+.ie-busy-art { display: none; position: fixed; right: 18px; bottom: 18px; z-index: 2000; pointer-events: none; }
+.ie-busy-art img { width: 56px; height: 56px; }
+html.shiny-busy .ie-busy-art { display: block; }
+.ie-card .shiny-output-error:not(.shiny-output-error-validation) {
+  min-height: 72px; padding-left: 86px;
+  background: url("retro/state-whoops.svg") left center / 72px 72px no-repeat; }
+@media (max-width: 1562px) {
+  .ie-brandlogo { width: 40px; max-width: 40px; padding: 0; }
+  .ie-nav-icon { width: 32px; height: 32px; }
+}
+
+/* The Viewer tab: the framed image page fills the card; its state is said below it. */
+.ie-viewer-controls { display: flex; gap: 16px; align-items: flex-end; margin-bottom: 6px; }
+.ie-viewer-controls .form-group { margin-bottom: 0; min-width: 180px; }
+.ie-card-note { font-size: 13px; margin: 4px 0; }
+.ie-viewer-host { position: relative; width: 100%; height: min(78vh, 900px); min-height: 480px;
+  margin-top: 8px; border: 1px solid var(--color-neutral-300); background: #000; }
+.ie-viewer-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.ie-viewer-status { font-size: 12px; min-height: 18px; margin-top: 4px; }

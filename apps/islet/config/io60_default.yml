@@ -1,0 +1,304 @@
+# Islet Explorer Senior -- the IO60 display dataset.
+#
+# This file is the app's list of labels, colours and plain-word explanations for one dataset:
+# the display dataset written by scripts/senior/export_display_dataset.py (contract:
+# docs/DISPLAY_DATASET.md). The dataset's manifest names this file; the app loads no other
+# domain when it runs from a manifest.
+#
+# It controls vocabulary and display only. It is never a source of cell identity, a marker
+# level or a count: every number a card shows comes from the dataset, and the dataset's
+# releases are named on every view from the manifest, not from here. No release id, donor id
+# or cohort size is written in this file.
+#
+# `labels:` declares every label a release table may carry, ONCE, with the label sets it
+# belongs to. The export refuses a label that is not declared here and the app refuses to
+# start in production on one, so a new label reaches a card only after someone has given it a
+# display name, a colour and a parent.
+#
+# The `phenotypes:` and `regions:` blocks below are what the islet drill-down, Plot,
+# Trajectory and Spatial modules still read; they are replaced card by card as those cards
+# are rebuilt on the display dataset.
+#
+# Exocrine is one label: this panel carries no acinar-specific and no ductal-specific marker.
+# `Unresolved` and the two endocrine labels marked `kind: qc` record that the typing ran and
+# did not resolve an identity. They are not cell types and never sort among them.
+
+app:
+  name: Islet Explorer Senior
+  title: Islet Explorer Senior — IO60
+  url_path: islet-explorer
+
+unit:
+  singular: islet
+  plural: islets
+  Title: Islet
+  key_column: islet_key
+  id_prefix: Islet
+  id_regex: "Islet_\\d+"
+  peri_suffix: _exp20um
+  case_id_pad_width: 4
+  diam_column: islet_diam_um
+
+pixel_size_um: 0.5078
+
+grouping:
+  physical_column: "Donor Status"
+  display_label: Donor status
+  levels: [ND, Aab+, T1D]
+  ordered: true
+  default_palette: "Paul Tol (default)"
+  palettes:
+    "Paul Tol (default)": {ND: "#4477AA", Aab+: "#CC6633", T1D: "#228833"}
+    Bright: {ND: "#3366CC", Aab+: "#FF6600", T1D: "#109618"}
+    Okabe-Ito: {ND: "#0072B2", Aab+: "#D55E00", T1D: "#009E73"}
+    Diverging: {ND: "#2166AC", Aab+: "#B2182B", T1D: "#1B7837"}
+
+regions:
+  items:
+    - {id: core, canonical: islet_core, display: Islet core, geojson_class: Islet, is_core: true}
+    - {id: band, canonical: islet_band, display: Peri-islet expansion, geojson_class: ~, is_core: false}
+    - {id: union, canonical: islet_union, display: Core + peri-islet, geojson_class: ~, is_core: false}
+    # Correction E: the part of an islet and its expansion that is not endocrine cells. Declared
+    # here and not in islet_default.yml, so the CODEX cohort is unchanged. The `_nonendo` suffix
+    # is what build_workbook.py writes into Islet_Targets.region.
+    - {id: nonendo, canonical: islet_non_endocrine, display: Non-endocrine (islet + expansion),
+       geojson_class: IsletNonEndocrine, is_core: false}
+  expansion:
+    display: Peri-islet
+    geojson_class: IsletExpanded
+    distance_um: 20
+  structures:
+    - {class: Nerve, display: Nerve, color: "#B5838D"}
+    - {class: Capillary, display: Blood vessel, color: "#BC4749"}
+    - {class: Lymphatic, display: Lymphatic, color: "#84A98C"}
+  colors: {core: "#0066CC", expansion: "#00CCCC", non_endocrine: "#8C6BB1"}
+  # Read by the Plot tab under every composition measure. Corrections A and G changed what the
+  # denominator counts, so it is stated rather than assumed.
+  denominator_note: >-
+    Denominator: analysis-eligible cells in the region — a detection with no nucleus is not counted
+    anywhere, nor is an exocrine call inside the islet border. An islet with no cells in a region
+    has no proportion there, not a zero. Where the refinement pass has run, the denominator also
+    contains cells the typing resolved no identity for (Unresolved), so the eight class
+    proportions no longer sum to 1 — the remainder is that absence, not a shortfall in any class.
+
+# The eight classes the subpanels decide, then the one recorded absence -- and nothing else.
+phenotypes:
+  # Shown in the Plot tab's measure-group headings. Not scVI: these eight classes come from the
+  # subpanel classification (core/multiplex5000/scripts/typing/RECONSTRUCTION.md).
+  classifier_label: subpanel classification
+  # Order: the eight classes first, in the order they were established, then the absence LAST.
+  # An absence is not a member of the vocabulary it sits beside, so it never sorts among it.
+  display_order: [Beta_cell, Alpha_cell, Delta_cell, Exocrine, Blood_Vessel,
+                  Lymphatic, Neural, Immune, Unresolved]
+  colors:
+    Beta_cell: "#E63946"
+    Alpha_cell: "#F4A261"
+    Delta_cell: "#E9C46A"
+    Exocrine: "#A8DADC"
+    Blood_Vessel: "#BC4749"
+    Lymphatic: "#84A98C"
+    Neural: "#B5838D"
+    Immune: "#3A5A8C"
+    # ieCore::ie_absence_class_color(). Achromatic (R == G == B) while all eight above carry a
+    # hue, so "no hue" reads as "no identity" without a legend having to say so. Kept at mid
+    # grey rather than near-white because a class nobody can see on the plot is a worse lie
+    # than one in the wrong colour.
+    Unresolved: "#6E6E6E"
+  residuals:
+    # `absence: true` is the machine-readable half of the note at the top of this file. A tab
+    # asks ieCore::ie_absence_phenotypes() rather than matching the string "Unresolved".
+    - name: Unresolved
+      parent: all
+      absence: true
+      description: >-
+        NOT a cell type. The refinement pass demoted this cell out of Exocrine because none of
+        Exocrine's own markers reached the class bound among its concordant neighbours, and
+        Exocrine is the complement class, so there is no complement beneath it. The producer
+        label is `Unresolved (no lineage evidence)`. It records that the typing was run and
+        resolved no identity -- which is neither a measurement that is missing nor a cell that
+        was never typed, and never a zero of any class. Counting it as a phenotype proportion
+        beside the eight classes would report an absence as a population.
+
+# Where this dataset's files live. Read by 00_globals.R; a config without this block falls back
+# to the historical data/app_data paths, so islet_default.yml is unaffected.
+data:
+  root: "../../data/development/typing/app"
+  master: "master_results_run10.xlsx"
+  islet_proportions: "islet_celltype_proportions.csv"
+  # No MASTER h5ad: the app reads this dataset through the DuckDB Parquet views (parquet/), which
+  # load_master_duckdb() tries before the H5AD and before Excel. The Trajectory tab's own file is
+  # separate and does exist -- adata_ins_root.h5ad, islet composition ordered by diffusion
+  # pseudotime, resolved by mod_trajectory_server.R from the domain root directly.
+  h5ad: ~
+
+# ---------------------------------------------------------------------------
+# The display dataset
+# ---------------------------------------------------------------------------
+
+# How a release spells disease status -> the level this app shows.
+status_spellings: {ND: ND, "AAb+": "Aab+", "Aab+": "Aab+", T1D: T1D}
+
+# Release status wording, shown beside every release name.
+release_status:
+  provisional: {display: Provisional, note: "Its checks passed; nobody has accepted it."}
+  candidate: {display: Candidate, note: "Its checks passed; nobody has accepted it."}
+  accepted: {display: Accepted, note: "Accepted at its review gate."}
+  # The status of an evaluation, and only of one (docs/DISPLAY_DATASET.md, "Evaluations").
+  exploratory: {display: Exploratory, note: "An exploratory analysis kept outside the typing releases and computed on its own inputs. It is not a typing release."}
+
+# Every release label, declared once. `sets` are the label sets of the dataset manifest
+# (docs/DISPLAY_DATASET.md). `kind: qc` marks a recorded assignment state that is not a cell
+# identity. `parent` is the label's parent in the release's own hierarchy.
+labels:
+  # --- pancreas, PhenoCycler: the classes ---
+  - {name: Alpha, display: Alpha, color: "#cf6c30", parent: Endocrine, sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: Beta, display: Beta, color: "#287cac", parent: Endocrine, sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: Delta, display: Delta, color: "#4c8b58", parent: Endocrine, sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: "Endocrine (ambiguous subtype)", display: "Endocrine, competing hormones", color: "#ad6122",
+     parent: Endocrine, kind: qc, sets: [pc_primary, pc_detail]}
+  - {name: "Endocrine (unresolved subtype)", display: "CD99 endocrine, no hormone above floor", color: "#706220",
+     parent: Endocrine, kind: qc, sets: [pc_primary, pc_detail]}
+  - {name: Exocrine, display: Exocrine, color: "#c1b7a6",
+     sets: [pc_primary, pc_detail, pc_islet_class, xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Blood vessel, display: Blood vessel, color: "#b34b50", sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: Lymphatic, display: Lymphatic, color: "#68a69a", sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: Nerve, display: Nerve, color: "#5b558c", sets: [pc_primary, pc_detail, pc_islet_class]}
+  - {name: Immune, display: Immune, color: "#965084", sets: [pc_primary]}
+  - {name: "Unresolved (no lineage evidence)", display: "Unresolved (no lineage evidence)", color: "#62676c",
+     kind: qc, sets: [pc_primary, pc_detail]}
+  # --- immune classes ---
+  - {name: Imm-T-cell, display: T cell, color: "#2a6fbb", parent: Immune, sets: [pc_immune_class]}
+  - {name: Imm-B-cell, display: B cell, color: "#e08b1a", parent: Immune, sets: [pc_immune_class, pc_detail]}
+  - {name: Imm-plasma-cell, display: Plasma cell, color: "#c9a227", parent: Immune, sets: [pc_immune_class, pc_detail]}
+  - {name: Imm-NK-cell, display: NK cell, color: "#5c8a1e", parent: Immune, sets: [pc_immune_class, pc_detail]}
+  - {name: Imm-neutrophil, display: Neutrophil, color: "#d1495b", parent: Immune, sets: [pc_immune_class, pc_detail]}
+  - {name: Imm-dendritic-cell, display: Dendritic cell, color: "#2e9e8f", parent: Immune, sets: [pc_immune_class, pc_detail]}
+  - {name: Imm-macrophage, display: Macrophage, color: "#7b3fa1", parent: Immune, sets: [pc_immune_class, pc_detail]}
+  - {name: "Immune, class unspecified", display: "Immune, class unspecified", color: "#8b4776",
+     parent: Immune, kind: qc, sets: [pc_immune_class, pc_detail]}
+  # --- T-cell subtypes ---
+  - {name: T-CD4-helper, display: CD4 helper T cell, color: "#4c9be8", parent: Imm-T-cell, sets: [pc_t_subtype, pc_detail]}
+  - {name: T-regulatory, display: Regulatory T cell, color: "#e377c2", parent: Imm-T-cell, sets: [pc_t_subtype, pc_detail]}
+  - {name: T-CD8, display: CD8 T cell, color: "#1b4f8f", parent: Imm-T-cell, sets: [pc_t_subtype, pc_detail]}
+  - {name: T-CD8-cytotoxic, display: "CD8 T cell, cytotoxic", color: "#0b2e59", parent: Imm-T-cell, sets: [pc_t_subtype, pc_detail]}
+  - {name: T-exhausted, display: Exhausted T cell, color: "#8e7cc3", parent: Imm-T-cell, sets: [pc_t_subtype, pc_detail]}
+  - {name: T-progenitor-memory, display: Progenitor / memory T cell, color: "#3bb3c3", parent: Imm-T-cell, sets: [pc_t_subtype, pc_detail]}
+  # --- macrophage profiles ---
+  - {name: "Macrophage_Gal3+", display: "Macrophage · Gal3+", color: "#7b3fa1", parent: Imm-macrophage, sets: [pc_macrophage_profile]}
+  - {name: "Macrophage_Gal3-", display: "Macrophage · Gal3−", color: "#c3a3d9", parent: Imm-macrophage, sets: [pc_macrophage_profile]}
+  # --- the classes counted in each islet and its peri-islet expansion ---
+  - {name: Endocrine unspecified, display: Endocrine unspecified, color: "#99853f", parent: Endocrine, kind: qc, sets: [pc_islet_class]}
+  - {name: T cells, display: T cells, color: "#2a6fbb", parent: Immune, sets: [pc_islet_class]}
+  - {name: B cells, display: B cells, color: "#e08b1a", parent: Immune, sets: [pc_islet_class]}
+  - {name: Plasma cells, display: Plasma cells, color: "#c9a227", parent: Immune, sets: [pc_islet_class]}
+  - {name: Macrophages, display: Macrophages, color: "#7b3fa1", parent: Immune, sets: [pc_islet_class]}
+  - {name: Dendritic cells, display: Dendritic cells, color: "#2e9e8f", parent: Immune, sets: [pc_islet_class]}
+  - {name: Neutrophils, display: Neutrophils, color: "#d1495b", parent: Immune, sets: [pc_islet_class]}
+  - {name: NK cells, display: NK cells, color: "#5c8a1e", parent: Immune, sets: [pc_islet_class]}
+  - {name: Immune unspecified, display: Immune unspecified, color: "#8b4776", parent: Immune, kind: qc, sets: [pc_islet_class]}
+
+  # --- where a cell lies, relative to the islets: the release's own four regions ---
+  # Recorded positions, not cell identities. The release calls the peri-islet expansion a
+  # band; the app shows its own word.
+  - {name: core, display: Islet core, color: "#0066cc", kind: qc, sets: [pc_islet_region]}
+  - {name: peri, display: Peri-islet expansion, color: "#00a6a6", kind: qc, sets: [pc_islet_region]}
+  - {name: multiple peri-islet bands, display: "Peri-islet expansion of two or more islets", color: "#7a5cc0",
+     kind: qc, sets: [pc_islet_region]}
+  - {name: outside, display: Outside every islet and expansion, color: "#8a8f94", kind: qc, sets: [pc_islet_region]}
+  # --- the endocrine objects a cell can lie in ---
+  - {name: Islet, display: Islet, color: "#287cac", kind: qc, sets: [pc_object_class]}
+  - {name: EndocrineCluster, display: Endocrine cluster, color: "#cf6c30", kind: qc, sets: [pc_object_class]}
+  - {name: EndocrineSingle, display: Single endocrine cell, color: "#4c8b58", kind: qc, sets: [pc_object_class]}
+  # --- whether a sampled cell has a place in the release's display embedding ---
+  - {name: complete profile, display: Placed, color: "#2f7d5b", kind: qc, sets: [pc_umap_status]}
+  - {name: "missing marker: excluded from UMAP", display: "No position: a marker of the embedding is missing",
+     color: "#aeb2b5", kind: qc, sets: [pc_umap_status]}
+
+  # --- Xenium: the lineages of the Cell Typing release, spelled as it spells them ---
+  # A name is declared once, so a lineage both tissues use (and a common lineage of the same
+  # name) is one entry with several sets. Endocrine is one class: the panel resolves no
+  # hormone subtype. Exocrine (declared above) is one label. Colours follow the PhenoCycler
+  # label of the corresponding class where there is one.
+  - {name: Endocrine, display: Endocrine, color: "#99853f", sets: [xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Vascular, display: Vascular, color: "#b34b50", sets: [xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Neural, display: Neural, color: "#5b558c", sets: [xe_pancreas_lineage, xe_common_lineage]}
+  - {name: Myeloid, display: Myeloid, color: "#7b3fa1", sets: [xe_pancreas_lineage, xe_pln_lineage, xe_common_lineage]}
+  - {name: Granulocyte, display: Granulocyte, color: "#d1495b", sets: [xe_pancreas_lineage, xe_pln_lineage, xe_common_lineage]}
+  - {name: Immune_B_Plasma, display: B and plasma cells, color: "#e08b1a", sets: [xe_pancreas_lineage, xe_pln_lineage]}
+  - {name: Immune_T, display: T cells, color: "#2a6fbb", sets: [xe_pancreas_lineage]}
+  - {name: Immune_NK_ILC, display: NK cells and ILC, color: "#5c8a1e", sets: [xe_pancreas_lineage]}
+  - {name: Stromal_Fibroblast_Stellate, display: "Stromal: fibroblast and stellate", color: "#8a6f4d", sets: [xe_pancreas_lineage]}
+  - {name: Stromal_Pericyte_SMC, display: "Stromal: pericyte and smooth muscle", color: "#b89468", sets: [xe_pancreas_lineage]}
+  - {name: Uncalled_no_enrichment, display: "Uncalled: no lineage enriched", color: "#7d8287",
+     kind: qc, sets: [xe_pancreas_lineage]}
+  - {name: Uncalled_no_naming_evidence, display: "Uncalled: no naming gene evidence", color: "#969a9e",
+     kind: qc, sets: [xe_pancreas_lineage]}
+  - {name: Uncalled_below_cluster_qc, display: "Uncalled: cluster below quality control", color: "#aeb2b5",
+     kind: qc, sets: [xe_pancreas_lineage]}
+  - {name: Unavailable_no_nucleus, display: "Unavailable: no nucleus", color: "#d3d5d7",
+     kind: qc, sets: [xe_pancreas_lineage, xe_pln_lineage]}
+  # --- Xenium, lymph node: the release resolves immune identity only ---
+  - {name: T_CD4, display: CD4 T cell, color: "#4c9be8", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_CD8, display: CD8 T cell, color: "#1b4f8f", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_Treg, display: Regulatory T cell, color: "#e377c2", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_CD4_CD8_both, display: "T cell, CD4 and CD8 both detected", color: "#3bb3c3", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: NK_ILC, display: NK cells and ILC, color: "#5c8a1e", parent: T_NK, sets: [xe_pln_lineage]}
+  - {name: T_subset_unresolved, display: "T cell, subset unresolved", color: "#7fa3cf", parent: T_NK,
+     kind: qc, sets: [xe_pln_lineage]}
+  - {name: T_NK_unresolved, display: "T or NK cell, unresolved", color: "#a9bfd9", parent: T_NK,
+     kind: qc, sets: [xe_pln_lineage]}
+  - {name: Non_immune, display: Not immune, color: "#c1b7a6", sets: [xe_pln_lineage]}
+  - {name: Immune_uncalled, display: "Immune, uncalled", color: "#8b4776", kind: qc, sets: [xe_pln_lineage]}
+  - {name: Uncalled_ambiguous, display: "Uncalled: ambiguous", color: "#7d8287", kind: qc, sets: [xe_pln_lineage]}
+  - {name: Uncalled_not_partitioned, display: "Uncalled: not partitioned", color: "#969a9e", kind: qc, sets: [xe_pln_lineage]}
+  # --- Xenium: the common lineage names the release gives its own lineages ---
+  - {name: Stromal, display: Stromal, color: "#8a6f4d", sets: [xe_common_lineage]}
+  - {name: T_NK, display: T and NK cells, color: "#2a6fbb", sets: [xe_common_lineage]}
+  - {name: B_Plasma, display: B and plasma cells, color: "#e08b1a", sets: [xe_common_lineage]}
+  # --- Xenium: the state of a call. Recorded states, not cell identities. ---
+  - {name: class, display: Called, color: "#2f7d5b", kind: qc, sets: [xe_call_state]}
+  - {name: broad, display: Broad call only, color: "#8fb59f", kind: qc, sets: [xe_call_state]}
+  - {name: unresolved, display: Unresolved, color: "#c9a227", kind: qc, sets: [xe_call_state]}
+  - {name: uncalled, display: Uncalled, color: "#7d8287", kind: qc, sets: [xe_call_state]}
+  - {name: unavailable, display: Unavailable, color: "#d3d5d7", kind: qc, sets: [xe_call_state]}
+  # --- Xenium: the tissue of a cell after the tissue-selection layer ---
+  - {name: pancreas, display: Pancreas, color: "#c98a3c", kind: qc, sets: [xe_tissue, xe_cluster_tissue]}
+  - {name: pancreatic_lymph_node, display: Lymph node, color: "#3f7fa6", kind: qc, sets: [xe_tissue, xe_cluster_tissue]}
+  - {name: unassigned, display: In no tissue selection, color: "#aeb2b5", kind: qc, sets: [xe_tissue]}
+  - {name: both_masks, display: In both tissue selections, color: "#62676c", kind: qc, sets: [xe_tissue]}
+  # --- spatial-cluster evaluations: where the cells of one clustering lie. Recorded
+  # compartments, not cell identities. A Xenium region's tissue (`xe_cluster_tissue`) is
+  # declared with the tissues above. ---
+  - {name: pancreas_context, display: Pancreas context, color: "#c98a3c", kind: qc, sets: [pc_cluster_compartment]}
+  - {name: dedicated_pln, display: "Lymph node, dedicated slide", color: "#3f7fa6", kind: qc, sets: [pc_cluster_compartment]}
+  - {name: pln, display: "Lymph node annotation on a pancreas slide", color: "#6aa0bf", kind: qc, sets: [pc_cluster_compartment]}
+
+# The levels a composition card offers, in order, and which label set each one reads.
+label_levels:
+  phenocycler:
+    - {level: primary, set: pc_primary, display: Classes, of: all admitted cells}
+    - {level: immune_class, set: pc_immune_class, display: Immune classes, of: immune cells}
+    - {level: t_subtype, set: pc_t_subtype, display: T-cell subtypes, of: T cells}
+    - {level: macrophage_profile, set: pc_macrophage_profile, display: Macrophage profiles, of: macrophages}
+  # For Xenium a level is the tissue an acquisition was typed as (`acquisition_tissue`).
+  xenium:
+    - {level: pancreas, set: xe_pancreas_lineage, display: Pancreas lineages, of: cells with a nucleus}
+    - {level: pancreatic_lymph_node, set: xe_pln_lineage, display: Lymph node lineages, of: cells with a nucleus}
+
+# Plain-word explanations. One sentence each; shown under a card and in "About this data".
+glossary:
+  provisional: "Provisional: the release's checks passed, and nobody has accepted it."
+  object: "Object: one outlined region treated as a unit. PhenoCycler islet objects come from the QuPath pixel classifier."
+  peri_islet_expansion: "Peri-islet expansion: the 20 µm zone around an islet. A cell can lie in the expansion of two islets, so expansion counts are memberships and do not add up to cells."
+  fitted_islet: "Fitted islet: an islet with a place on its donor's own trajectory graph."
+  unavailable: "Unavailable: the measurement could not be made. It is not a zero."
+  measured_zero: "Measured zero: the measurement was made and found none."
+  admitted_cell: "Admitted cell: a detection with a nucleus that passed the release's checks. A detection with no nucleus is not counted anywhere."
+  immune_density: "Immune density: immune cells per mm² of the islet and its peri-islet expansion together."
+  call_state: "Call state: what the typing recorded for a cell. Called, broad call only, unresolved, uncalled, or unavailable (no nucleus, or an acquisition that could not be typed)."
+  tissue_selection: "Tissue selection: a saved outline of pancreas or lymph node on a Xenium region. Every cell is kept; a cell in no selection is shown as in none. The selections are not a reviewed partition."
+  typing_eligible: "Typing-eligible cell: a cell with a nucleus. A cell with no nucleus is in no denominator."
+  donor_unit: "The donor is the unit of comparison. Cells and islets from one donor are not independent."
+  banksy: "BANKSY: an unsupervised method that groups cells by expression and neighbourhood. Its groups are spatial clusters, not cell types."
+  cluster_label: "Cluster number: a label local to one scan or region, one cluster group and one setting. The same number elsewhere is another cluster, and no cluster is a cell type."
+  trajectory_reading: "Each donor's graph is fitted on that donor's islets alone, from their cell composition, starting at the donor's fitted islet with the lowest measured immune density. The ordering is a cross-sectional distance through islet compositions. Immune counts are part of the composition, so its association with density is descriptive. It does not show density rising over time, branching in time, or observed disease progression."

@@ -1,0 +1,5 @@
+[Container]
+ContainerName=islet-explorer-dev
+Image=sha256:stub
+PublishPort=10.13.41.21:3839:3838
+PodmanArgs=--memory=4g --pids-limit=2048

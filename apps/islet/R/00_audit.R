@@ -14,7 +14,8 @@
   "trajectory_ratio_invalid",
   "trajectory_region_invalid",
   "islet_key_invalid",
-  "drilldown_color_invalid"
+  "drilldown_color_invalid",
+  "card_choice_invalid"
 )
 
 islet_flag_enabled <- function(value) {
@@ -23,7 +24,7 @@ islet_flag_enabled <- function(value) {
 }
 
 islet_runtime_mode <- function() {
-  tolower(trimws(Sys.getenv("ISLET_RUNTIME_MODE", "development")))
+  tolower(trimws(ie_env("ISLET_RUNTIME_MODE", "development")))
 }
 
 islet_is_production <- function() identical(islet_runtime_mode(), "production")

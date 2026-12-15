@@ -21,7 +21,7 @@ Automated checks for the R Shiny app (`apps/islet/`). Run in CI by
    "Reason: On CRAN", which reads like a failure and is really a refusal to run.
 
    ```bash
-   NOT_CRAN=true ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+   NOT_CRAN=true ISLET_DOMAIN_CONFIG=config/io60_default.yml \
      Rscript tests/tab_smoke.R /tmp/tabshots
    ```
 
@@ -88,7 +88,7 @@ cd apps/islet
 # ALWAYS name the domain. With ISLET_DOMAIN_CONFIG unset the app falls back to the
 # legacy CODEX contract and serves the wrong dataset under right-looking islet keys --
 # the two domains share five donors, so nothing downstream catches it.
-ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+ISLET_DOMAIN_CONFIG=config/io60_default.yml \
   Rscript -e 'shiny::runApp(".", port = 7777)'
 ```
 

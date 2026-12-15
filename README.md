@@ -41,7 +41,7 @@ methods, not biology.
 | domain | config | data root | cohort |
 |---|---|---|---|
 | legacy CODEX | `apps/islet/config/islet_default.yml` (the default) | `data/app_data/` | 5,214 islets, 15 nPOD donors, 31 protein markers |
-| PhenoCycler run cohort | `apps/islet/config/run20_default.yml` | `data/development/typing/app/` | 20 nPOD donors, subpanel classification |
+| PhenoCycler run cohort | `apps/islet/config/io60_default.yml` | `data/development/typing/app/` | 20 nPOD donors, subpanel classification |
 
 Every data path resolves through `ieCore::domain_data_root()`; a path that escapes the active
 domain's root serves the wrong cells for a right-looking islet, and the testthat suite asserts
@@ -81,7 +81,7 @@ Open [Cell type phenotyping and annotation](analysis/phenocycler/notebooks/02_ph
 Rscript scripts/install_shiny_deps.R
 
 # Run the application — from apps/islet, which must stay exactly two directories deep
-cd apps/islet && ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+cd apps/islet && ISLET_DOMAIN_CONFIG=config/io60_default.yml \
   Rscript -e 'shiny::runApp(".", port = 7777)'
 ```
 
@@ -368,7 +368,7 @@ Islet-Explorer-Senior/
 ├── data/app_data/                 # Legacy CODEX domain root (gitignored)
 ├── data/development/              # Mutable review artifacts, incl. typing/ and typing/app (gitignored)
 ├── scripts/                       # App-data and viewer-asset scripts; see scripts/CLAUDE.md
-│   └── senior/                    # The nine layer builders + build_layers.py, which owns their order
+│   └── senior/                    # The layer builders, and export_display_dataset.py (the display dataset)
 ├── islet_analysis/                # Generated islet-level H5ADs (gitignored)
 ├── core/multiplex5000/            # Subtree: QuPath→expression workflow, development lanes, integration
 ├── core/phenocycler/data/         # That workflow's data, kept in place until phase H (linked as core/multiplex5000/data)
@@ -385,7 +385,7 @@ Islet-Explorer-Senior/
 ### Running Locally
 
 ```bash
-cd apps/islet && ISLET_DOMAIN_CONFIG=config/run20_default.yml \
+cd apps/islet && ISLET_DOMAIN_CONFIG=config/io60_default.yml \
   Rscript -e 'shiny::runApp(".", port = 7777)'
 ```
 

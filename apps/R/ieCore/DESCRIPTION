@@ -23,6 +23,9 @@ Imports:
 Suggests:
     broom,
     car,
+    DBI,
+    digest,
+    duckdb,
     lme4,
     lmerTest,
     plotly,

@@ -1,0 +1,27 @@
+/* The viewer page inside the app: controls that fetch from outside the site, download the
+   project or import local files are not offered. Loaded after the TissUUmaps fork's own
+   style sheet; startup.js disables the same controls. */
+
+/* The fork's icon font is named with a query string in its own style sheet. The same file,
+   named without one: no address of this page carries anything. */
+@font-face {
+  font-family: "bootstrap-icons";
+  src: url("static/vendor/bootstrap-icons-1.5.0/fonts/bootstrap-icons.woff2") format("woff2"),
+       url("static/vendor/bootstrap-icons-1.5.0/fonts/bootstrap-icons.woff") format("woff");
+}
+
+/* Project: import, export, edit as JSON, download archive; the plug-in list. */
+#load_project_menu, #save_project_menu, #edit_project_json, #download_all_files,
+#project_plugins_input, #title-tab-plugins, #plugins-gui { display: none !important; }
+
+/* Regions: import from a local file. */
+#ISS_region_files_import, #ISS_import_regions,
+[data-bs-target="#markers-regions-import-gui"], #markers-regions-import-gui { display: none !important; }
+
+/* Markers: "+" opens a form that takes a local file or an address. */
+#plus-1, #plus-1-button { display: none !important; }
+
+/* The project chooser navigates to another project by address; the menu bar holds the
+   brand link and the version; the layer's "information" button asks a live server. */
+#project_select, #main-navbar, #floating-navbar-toggler,
+.layerSettingButton { display: none !important; }

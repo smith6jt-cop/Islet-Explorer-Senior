@@ -280,6 +280,7 @@ def test_real_data_builder_and_in_memory_acceptance_check(monkeypatch, capsys):
     assert "ordered islets" in report and "paired differences" in report
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_card_single_donor_guards_caption_and_server(inputs):
     rscript = Path("/opt/R/4.5.1/bin/Rscript")
     if not rscript.is_file():

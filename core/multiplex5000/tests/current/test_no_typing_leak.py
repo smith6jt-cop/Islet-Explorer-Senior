@@ -49,7 +49,7 @@ import yaml
 REPO = pathlib.Path(__file__).resolve().parents[4]
 TYPING = REPO / "core/multiplex5000/scripts/typing"
 SENIOR = REPO / "scripts/senior"
-RUN20 = REPO / "apps/islet/config/run20_default.yml"
+RUN20 = REPO / "apps/islet/config/io60_default.yml"
 
 #: The modules that DECIDE a class.  Everything else that reads one is a consumer, and it is
 #: the consumers this file is about.  Kept as filenames rather than as a list of "the eight
@@ -220,7 +220,7 @@ def test_the_app_declares_every_class_the_producer_can_emit(vocabulary):
     """A ninth class must not be able to exist in the data and be invisible in the app.
 
     WAS RED, WENT GREEN DURING THIS SESSION as the app lane landed. When this test was written,
-    ``build_cells.DISPLAY`` had nine keys and ``run20_default.yml`` ``phenotypes.display_order``
+    ``build_cells.DISPLAY`` had nine keys and ``io60_default.yml`` ``phenotypes.display_order``
     had eight entries, and ``Unresolved (no lineage evidence)`` was in neither -- so the class
     the refinement can emit had nowhere to go. ``build_cells`` raises ``KeyError`` on an unmapped
     class, so the failure mode was never a silent hole in the app: it was that the per-cell table
@@ -251,7 +251,7 @@ def test_the_app_declares_every_class_the_producer_can_emit(vocabulary):
     missing = [display[c] for c in must_display if display[c] not in order]
     assert not missing, (
         f"{missing} would be written into the cells table and never appear in the app: "
-        f"run20_default.yml phenotypes.display_order is {order}. A class that exists in the "
+        f"io60_default.yml phenotypes.display_order is {order}. A class that exists in the "
         f"data and not in the vocabulary is counted by every builder and shown by nothing")
 
     uncoloured = [display[c] for c in must_display if display[c] not in colors]

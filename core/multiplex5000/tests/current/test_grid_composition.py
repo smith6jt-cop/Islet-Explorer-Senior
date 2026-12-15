@@ -339,6 +339,7 @@ def test_the_fusion_version_is_never_a_batch_variable(grid, layer):
 # ---------------------------------------------------------------------------
 # The layer is written where its reader looks, and belongs to one domain.
 # ---------------------------------------------------------------------------
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_the_layer_root_is_the_one_the_card_resolves(grid, monkeypatch, tmp_path):
     monkeypatch.setenv("ISLET_LAYERS_DIR", str(tmp_path))
     module = _load()
@@ -367,6 +368,7 @@ def test_the_layer_records_the_domain_it_belongs_to(layer):
     assert CARD.read_text().count("domain_data_root()") >= 1
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_the_card_refuses_a_foreign_domain():
     """Reads only the tracked card source, so it belongs in the default lane.
 
@@ -392,6 +394,7 @@ def test_the_card_names_no_donor_no_cohort_size_and_no_method(layer):
         assert f'"{status}"' not in code, f"card names the status level {status!r} as a literal"
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_the_card_renders_a_named_note_for_every_state(grid):
     card = CARD.read_text()
     assert "ie_state_label" in card

@@ -7,7 +7,7 @@
 > date of that measurement is given inline. Where it has not, the original date stands and the
 > sentence says so.
 >
-> - **Run cohort** (`config/run20_default.yml`) — tab verdicts assessed **2026-09-14**; the cohort
+> - **Run cohort** (`config/io60_default.yml`) — tab verdicts assessed **2026-09-14**; the cohort
 >   and data-on-disk figures re-measured **2026-09-18**.
 > - **Legacy CODEX cohort** (`config/islet_default.yml`) — assessed **2026-06-29**, with two
 >   corrections made inline on 2026-09-18 and dated there.
@@ -18,10 +18,10 @@
 > **What this file does NOT cover:** the typing itself. A tab verdict here says a card drew; it
 > says nothing about how the cells under it were named. For that, read
 > `core/multiplex5000/scripts/typing/RECONSTRUCTION.md` and the header of
-> `apps/islet/config/run20_default.yml`. The one typing fact a reader of this file needs is below,
+> `apps/islet/config/io60_default.yml`. The one typing fact a reader of this file needs is below,
 > under "What the run cohort's cells were typed by".
 
-## Run cohort (`config/run20_default.yml`) — assessed 2026-09-14
+## Run cohort (`config/io60_default.yml`) — assessed 2026-09-14
 
 **Method:** `tests/tab_smoke.R` — Chrome via shinytest2, reporting per tab the R output errors
 Shiny surfaced, the JS console errors, and how many outputs exist but drew nothing. Screenshots are
@@ -64,7 +64,7 @@ deliberately absent because this dataset has no per-marker positivity.
 **What the run cohort's cells were typed by — measured 2026-09-18.** The app data is built from
 the **subpanel classification**, not from scVI: context from the QuPath objects, then one question
 per context answered by the markers that can answer it, against reference levels drawn from the
-ordinary tissue and fitted **per donor**. `config/run20_default.yml` declares
+ordinary tissue and fitted **per donor**. `config/io60_default.yml` declares
 `classifier_label: subpanel classification` and the Plot tab's measure-group headings read it, so
 no heading in this app says "(scVI)" over this dataset.
 

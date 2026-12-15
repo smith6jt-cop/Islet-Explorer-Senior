@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Test stub for podman: read-only queries only; anything else is refused.
+[[ -n "${STUB_LOG:-}" ]] && echo "podman $*" >> "${STUB_LOG}"
+case "${1:-}" in
+  images|ps|info|inspect) echo "stub podman $*" ;;
+  system) [[ "${2:-}" == df ]] && echo "stub podman system df" || exit 64 ;;
+  *) echo "stub podman: refused: $*" >&2; exit 64 ;;
+esac

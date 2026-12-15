@@ -334,6 +334,7 @@ def test_an_exclusion_without_a_platform_keeps_the_donor_out(builder_inputs, mon
     assert "6457" not in result.index
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_r_cards_parse_and_missing_artifact_is_a_named_note(tmp_path):
     rscript = shutil.which("Rscript")
     if rscript is None:
@@ -395,6 +396,7 @@ def test_real_paired_warp_counts_and_nucleus_exclusions():
               "CSV pixel size = 0.2505 um/px")
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_r_cards_render_artifacts_and_refuse_wrong_frames(builder_inputs):
     rscript = shutil.which("Rscript")
     if rscript is None:

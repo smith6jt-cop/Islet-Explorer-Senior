@@ -50,7 +50,7 @@ maintainer ruled on 2026-09-18 applied to all 20 donors — 25,230,109 cells, ei
 and `islet_stratum`. There is one class per cell, reached in two steps (maintainer, 2026-10-19):
 `cell_class` is the first step's column, and `refined_class` -- written by the refinement
 (`core/multiplex5000/scripts/typing/refine.py`) through the `build_cells.py --refine` join, which ran on
-2026-09-24 -- holds the result. `Unresolved`, the ninth entry `run20_default.yml` declares, is a value
+2026-09-24 -- holds the result. `Unresolved`, the ninth entry `io60_default.yml` declares, is a value
 only the result reaches (1,063,097 cells). Every root script still reads `cell_class`, so none serves
 the finished class yet; changing them is a code change not yet made.
 
@@ -64,9 +64,7 @@ it.
 Immune cells) adds a finer subtype over the `Immune` class only and never modifies `cell_class`;
 each app builder's coverage comes from its own `COHORT.resolve`. One layer does read it:
 `senior/build_grid_composition.py` takes the fine subtype for `fine.csv` (:585), and
-`build_layers.py` declares it as that node's input. It was last rebuilt 2026-09-26 over the
-current Immune class (2,875,793 cells); `--check` reports its state under the table
-(`SOURCE_CHECKS`) without turning the gate red.
+It was last rebuilt 2026-09-26 over the current Immune class (2,875,793 cells).
 
 ## The layer builders
 
@@ -90,23 +88,20 @@ them is written against is [`docs/ISLET_LAYERS_SPEC.md`](../docs/ISLET_LAYERS_SP
 `senior/derive_pln_node_membership.py` writes into `pln/` as well; it derives node membership
 geometrically and is upstream of the layer, not a tenth layer.
 
-**Do not invoke these by hand in an order you remember.** `senior/build_layers.py` declares the
-graph — `(name, command, inputs, outputs)` per node, covering these nine and the `typing/app`
-artifacts — and is the only thing that knows the order:
+**The layer graph is gone.** The `build_layers` driver in `senior/` -- the one that declared these nine and
+the `typing/app` artifacts as nodes and owned their order (`--check`, `--plan`, `--run`; `make
+check`, `make plan`, `make rebuild`) -- was removed on 2026-11-16 with the change that first shipped
+the display-dataset exporter. Each builder still runs standalone. Nothing rebuilds the layers in
+order any more, and no data folder was deleted.
 
-```bash
-.venv/bin/python scripts/senior/build_layers.py --check   # stale/fresh table; non-zero if stale
-.venv/bin/python scripts/senior/build_layers.py --plan    # the ordered commands, runs nothing
-.venv/bin/python scripts/senior/build_layers.py --run     # executes in dependency order
-```
+## The display dataset
 
-`--check` compares each node's oldest output against its newest input, and **a builder's own source
-file is one of its inputs**: a builder edited after its artifact was written means the artifact no
-longer describes that builder. Five of the nine layers were stale against their own inputs on
-2026-09-17 and nothing said so, which is what this driver exists to stop.
-
-Each builder still runs standalone, and should, when you are working on one. What it must not do is
-be the thing that decides the order.
+`senior/export_display_dataset.py {plan|export|verify}` writes the one folder every card of the
+Senior app reads, from pinned releases given as arguments (`--source
+<key>=<folder>,<release id>,<descriptor sha256>`). Its contract is `docs/DISPLAY_DATASET.md`; its
+modules are in `senior/display_export/`; `make test-display` runs its tests on a synthetic
+release. It copies rows and never re-aggregates; a builder function a later card needs moves into
+those modules when that card is built.
 
 ## Environments
 

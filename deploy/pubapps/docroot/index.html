@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Islet Explorer — development site</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root { color-scheme: light dark; --bg: #ffffff; --fg: #1f1f1f; --muted: #555555; --accent: #3b6a9e; --card: #f4f6f8; --border: #d0d4d8; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1f1f1f; --fg: #cccccc; --muted: #a0a0a0; --accent: #6ea0d8; --card: #262626; --border: #3a3a3a; } }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 44rem; margin: 0 auto; padding: 3rem 1rem 4rem; }
+  h1 { font-size: 2rem; margin: 1.25rem 0 0.5rem; }
+  p { margin: 0.6rem 0; }
+  .muted { color: var(--muted); }
+  a.button { display: inline-block; margin: 1.5rem 0; padding: 0.7rem 1.2rem; background: var(--accent); color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; }
+  a.button:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+  .banner { padding: 0.6rem 0.9rem; border: 1px solid var(--border); background: var(--card); border-radius: 6px; margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+<main>
+  <div class="banner" role="status">Development site, for the study team only. It currently shows the IO60 display dataset. Every result shown is provisional.</div>
+  <h1>Islet Explorer — IO60 display</h1>
+  <p>Pancreas and pancreatic lymph node sections from nPOD donors without diabetes, with islet autoantibodies, and with type 1 diabetes. Each view names the typing release it reads.</p>
+  <p>Laboratory of Maigan Brusko, PhD, University of Florida.</p>
+  <p><a class="button" href="/islet-explorer/">Open the explorer</a></p>
+  <p class="muted">Access is restricted to the study team. The same sign-in covers the application and its images.</p>
+  <p class="muted">Nothing here has been accepted as a release. Associations between sections do not establish disease progression.</p>
+</main>
+</body>
+</html>

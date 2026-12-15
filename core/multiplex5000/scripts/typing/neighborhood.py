@@ -53,7 +53,7 @@ IMMUNE_TYPES = ("Immune",)
 # A CLASS WITH NO CELLS IN THIS COHORT, NAMED RATHER THAN DROPPED BY DEFAULT.
 #
 # ``Unresolved (no lineage evidence)`` is the ninth class.  ``refine.py`` would produce it, it is
-# declared in ``run20_default.yml``, and no cell on disk carries it today -- so the vocabulary
+# declared in ``io60_default.yml``, and no cell on disk carries it today -- so the vocabulary
 # ``main()`` derives below, which is the classes actually OBSERVED in the cohort, has no entry
 # for it and this file writes no ``peri_count_Unresolved`` / ``peri_prop_Unresolved`` /
 # ``enrich_z_Unresolved`` / ``min_dist_Unresolved``.

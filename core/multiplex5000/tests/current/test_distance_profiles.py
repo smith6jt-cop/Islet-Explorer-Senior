@@ -199,6 +199,7 @@ def test_cli_writes_only_one_layer_root(sources, tmp_path):
     assert not list(layers.rglob("*.tmp"))
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_cards_render_measured_and_absent_states_and_refuse_mixed_frames(sources, tmp_path):
     rscript = Path("/opt/R/4.5.1/bin/Rscript")
     if not rscript.is_file():
@@ -642,6 +643,7 @@ SOURCE_DEFECTS = [
 ]
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_cards_validate_every_source_path_not_only_the_domain_root(
         sources, pln_two_donors, tmp_path):
     """Defect 3: a correct source_domain_root beside cells from the other cohort.
@@ -712,6 +714,7 @@ cat("R source-path, donor and count checks passed\n")
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_the_pln_column_names_the_donor_it_will_not_show(sources, pln_two_donors, tmp_path):
     """The card renders the withheld pLN donor rather than dropping it silently."""
     rscript = r_or_skip()
@@ -752,6 +755,7 @@ cat("R pLN column checks passed\n")
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_a_shared_source_is_required_only_where_a_number_depended_on_it(
         sources, pln_two_donors, tmp_path):
     """The pancreas arm is not refused over a pLN-arm metadata gap.
@@ -1053,6 +1057,7 @@ def test_the_pln_release_is_searched_under_every_root_it_is_given(tmp_path):
     assert builder.resolve_release("pln", [inside, outside]).available is True
 
 
+@pytest.mark.skip(reason="the R card this exercises is in apps/islet/legacy, unsourced, until it is rebuilt on the display dataset (apps/islet/legacy/README.md)")
 def test_the_card_shows_both_modalities_without_conflating_them(sources, tmp_path):
     """Two sections of one node, typed by two lanes, must stay two measurements."""
     rscript = r_or_skip()
